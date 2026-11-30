@@ -5222,6 +5222,20 @@ const Casos = {
     }
     document.getElementById('dni-dup-aviso')?.remove();
 
+    // Si esta alta es MANUAL (el botón "➕ Nuevo caso", no una tarjeta de
+    // "KoBo pendientes") pero ya hay un envío de KoBo de hoy esperando para
+    // ese mismo DNI, se usa igual — así no depende de que la dupla haya
+    // tocado justo esa tarjeta. Encontrado 30/11/2026 (caso de Carlos Mario
+    // Espina Acosta, DNI 16944219, cargado por Marcelo Gissi — Dupla F): el
+    // envío de KoBo tenía las 5 situaciones completas pero el caso se cargó
+    // a mano y quedaron vacías para siempre, mismo patrón que ya se vio con
+    // Mia Cubero y Margarita Olivera. Solo completa lo que el formulario no
+    // trajo, nunca pisa lo que la dupla ya tipeó a mano.
+    let koboMatchManualNuevo = null;
+    if(!personaExistente && dniTrim && !Object.keys(_prefillKoboSaludInformeActual).length){
+      koboMatchManualNuevo = (koboPendientesActuales||[]).find(p => String((p.persona&&p.persona.dni)||'').trim() === dniTrim) || null;
+    }
+
     btn.disabled = true; btn.textContent = 'Guardando…';
     try{
       const client = await SupabaseClient.getClient();
@@ -5237,9 +5251,16 @@ const Casos = {
         // propia dupla para las cuentas de dupla (ver schema-ajustes.sql,
         // "cada dupla ve solo sus propios casos"). _prefillKoboSaludInformeActual
         // suma lo que KoBo ya trajo de salud/informe social, aunque el
-        // formulario ya no lo muestre — ver _renderFormPersona().
+        // formulario ya no lo muestre — ver _renderFormPersona(). Si el
+        // match automático por DNI de arriba encontró un envío, se suma
+        // también, pero solo completando lo que `campos` dejó vacío.
+        const prefillAuto = koboMatchManualNuevo ? _prefillDesdeKobo(koboMatchManualNuevo) : {};
+        const patchAuto = {};
+        Object.keys(prefillAuto).forEach(k => {
+          if((campos[k] == null || String(campos[k]).trim() === '') && prefillAuto[k]) patchAuto[k] = prefillAuto[k];
+        });
         const { data, error } = await client.from('personas')
-          .insert({ ...campos, ..._prefillKoboSaludInformeActual, estado:'activo', dupla_id: miPerfil.dupla_id || null })
+          .insert({ ...campos, ..._prefillKoboSaludInformeActual, ...patchAuto, estado:'activo', dupla_id: miPerfil.dupla_id || null })
           .select().single();
         if(error) throw error;
         persona = data;
@@ -5251,7 +5272,10 @@ const Casos = {
         // contacto para que no se pierda (antes el alta siempre quedaba sin
         // acciones, aunque el envío de KoBo que la originó ya las tuviera).
         const mapeoAccionesKobo = window.PROJECT_CONFIG.koboTerminoAAccion || {};
-        accionesAltaParaCompartir = [...new Set((koboAccionesPendientesParaAlta||[])
+        const accionesBaseAlta = (koboAccionesPendientesParaAlta && koboAccionesPendientesParaAlta.length)
+          ? koboAccionesPendientesParaAlta
+          : ((koboMatchManualNuevo && koboMatchManualNuevo.terminoIntervencionDiaria) || []);
+        accionesAltaParaCompartir = [...new Set(accionesBaseAlta
           .map(codigo => mapeoAccionesKobo[codigo]).filter(Boolean))];
         const altaIntervencion = {
           persona_id: persona.id,
@@ -5284,6 +5308,28 @@ const Casos = {
             console.error('No se pudo marcar el envío de KoBo como usado', e);
           }
           koboSubIdSinIdentificarPendiente = null;
+        }
+        // Mismo marcado que el bloque de arriba, pero para el match
+        // automático por DNI en una alta manual (ver koboMatchManualNuevo):
+        // si no se deja constancia en kobo_validaciones, este envío sigue
+        // apareciendo como "pendiente" para siempre aunque ya se haya
+        // usado para completar este caso.
+        if(koboMatchManualNuevo){
+          const subIdAuto = koboSubmissionId(koboMatchManualNuevo);
+          if(subIdAuto){
+            try{
+              const { error: errKvAuto } = await client.from('kobo_validaciones').upsert({
+                kobo_submission_id: subIdAuto,
+                persona_id: persona.id,
+                dupla_id: miPerfil.dupla_id || null,
+                creado_por: miPerfil.id,
+              }, { onConflict: 'kobo_submission_id,persona_id' });
+              if(errKvAuto) throw errKvAuto;
+            }catch(e){
+              console.error('No se pudo marcar el envío de KoBo (match automático por DNI) como usado', e);
+            }
+            cargarKoboPendientes(); // no se espera — saca el envío recién usado de la lista en memoria
+          }
         }
       }
       const fotoFile = document.getElementById('f_foto').files[0];
