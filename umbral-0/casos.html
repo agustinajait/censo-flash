@@ -6124,6 +6124,30 @@ const Casos = {
         creado_por: miPerfil.id,
       }, { onConflict: 'kobo_submission_id,persona_id' });
       if(error) throw error;
+      // 30/11/2026, pedido de Agustina ("la situación económica y el
+      // resto, ¿se levanta de KoBo?"): validar un envío de seguimiento
+      // sobre un caso YA existente no tocaba ninguno de los campos de
+      // situación — el mensaje de Informe Social salía con "—" en todo
+      // si la ficha nunca los tuvo cargados, aunque ESTE envío sí traiga
+      // la respuesta. Ahora, al validar, se completan los campos de
+      // situación que estén vacíos con lo que diga este envío puntual —
+      // igual que "📋 Completar ficha con este envío" en la lista de
+      // pendientes, pero automático acá. Nunca pisa algo ya cargado.
+      const koboItem = koboEventosActuales.find(p => koboSubmissionId(p) === subId);
+      if(koboItem){
+        const prefill = _prefillDesdeKobo(koboItem, false);
+        const CAMPOS_COMPLETABLES = ['situacion_habitacional','situacion_economica','situacion_educativa','redes_contencion','situacion_sanitaria'];
+        const patch = {};
+        CAMPOS_COMPLETABLES.forEach(campo => {
+          const actual = personaActual[campo];
+          const nuevo = prefill[campo];
+          if((actual == null || String(actual).trim() === '') && nuevo) patch[campo] = nuevo;
+        });
+        if(Object.keys(patch).length){
+          const { error: errPatch } = await client.from('personas').update(patch).eq('id', personaActual.id);
+          if(!errPatch) Object.assign(personaActual, patch);
+        }
+      }
       await cargarKoboDePersona(personaActual);
       Casos._renderTimeline();
       Casos._mostrarSiguientePasoValidacion(acciones, nota);
