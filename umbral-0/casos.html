@@ -1379,9 +1379,16 @@ async function completarDatosFaltantesDesdeKobo(indiceEnvio){
     const { data: personaRow, error: errGet } = await client.from('personas').select('*').eq('id', e.persona.id).single();
     if(errGet) throw errGet;
     const prefill = _prefillDesdeKobo(e.envio, false);
-    const CAMPOS_COMPLETABLES = ['situacion_habitacional','situacion_economica','situacion_educativa','redes_contencion','situacion_sanitaria','historia_breve','fecha_nacimiento','nacionalidad','estado_salud'];
+    const CAMPOS_ESCALARES = ['historia_breve','fecha_nacimiento','nacionalidad','estado_salud'];
     const patch = {};
-    CAMPOS_COMPLETABLES.forEach(campo => {
+    CAMPOS_SITUACION_KOBO.forEach(campo => {
+      const actual = personaRow[campo];
+      const nuevo = prefill[campo];
+      if(!nuevo) return;
+      const combinado = mergeLineasKobo(actual, nuevo);
+      if(combinado !== String(actual||'').trim()) patch[campo] = combinado;
+    });
+    CAMPOS_ESCALARES.forEach(campo => {
       const actual = personaRow[campo];
       const nuevo = prefill[campo];
       if((actual == null || String(actual).trim() === '') && nuevo){ patch[campo] = nuevo; }
@@ -2517,6 +2524,31 @@ function lineasKobo(pares){
 function parrafosKobo(textos){
   return textos.filter(Boolean).join('\n\n');
 }
+
+// Los 5 campos de "situación" (habitacional/económica/educativa/redes/
+// sanitaria) no siempre se completan enteros en el Primer Acercamiento —
+// un Seguimiento puede traer alguna pregunta que antes había quedado sin
+// contestar. Sin esto, la validación de un seguimiento solo completaba el
+// campo si estaba 100% vacío (ver guardarValidacionKobo()), así que una
+// respuesta nueva para una pregunta puntual se perdía apenas el caso ya
+// tenía ALGO cargado en ese campo. Pedido de Agustina, 30/11/2026: "si en
+// el seguimiento se completan más datos, se suman a los que ya tenía ese
+// caso" — cada línea de lineasKobo() lleva su etiqueta antes de los dos
+// puntos, así que alcanza con sumar las líneas nuevas cuya etiqueta no
+// esté ya cubierta. Nunca pisa una línea existente (si la dupla la había
+// corregido a mano, queda como estaba).
+function mergeLineasKobo(actual, nuevo){
+  const actualTxt = String(actual||'').trim();
+  const nuevoTxt = String(nuevo||'').trim();
+  if(!nuevoTxt) return actualTxt;
+  if(!actualTxt) return nuevoTxt;
+  const etiqueta = linea => linea.slice(0, linea.indexOf(':')).trim();
+  const etiquetasActuales = new Set(actualTxt.split('\n').filter(Boolean).map(etiqueta));
+  const lineasNuevas = nuevoTxt.split('\n').filter(Boolean).filter(l => !etiquetasActuales.has(etiqueta(l)));
+  if(!lineasNuevas.length) return actualTxt;
+  return [actualTxt, ...lineasNuevas].join('\n');
+}
+const CAMPOS_SITUACION_KOBO = ['situacion_habitacional','situacion_economica','situacion_educativa','redes_contencion','situacion_sanitaria'];
 
 // Arma el prefill del alta a partir de un envío de KoBo parseado — usado
 // tanto por confirmarKoboPendiente() (con DNI) como por
@@ -5257,7 +5289,13 @@ const Casos = {
         const prefillAuto = koboMatchManualNuevo ? _prefillDesdeKobo(koboMatchManualNuevo) : {};
         const patchAuto = {};
         Object.keys(prefillAuto).forEach(k => {
-          if((campos[k] == null || String(campos[k]).trim() === '') && prefillAuto[k]) patchAuto[k] = prefillAuto[k];
+          if(!prefillAuto[k]) return;
+          if(CAMPOS_SITUACION_KOBO.includes(k)){
+            const combinado = mergeLineasKobo(campos[k], prefillAuto[k]);
+            if(combinado !== String(campos[k]||'').trim()) patchAuto[k] = combinado;
+          }else if(campos[k] == null || String(campos[k]).trim() === ''){
+            patchAuto[k] = prefillAuto[k];
+          }
         });
         const { data, error } = await client.from('personas')
           .insert({ ...campos, ..._prefillKoboSaludInformeActual, ...patchAuto, estado:'activo', dupla_id: miPerfil.dupla_id || null })
@@ -6204,12 +6242,13 @@ const Casos = {
       const koboItem = koboEventosActuales.find(p => koboSubmissionId(p) === subId);
       if(koboItem){
         const prefill = _prefillDesdeKobo(koboItem, false);
-        const CAMPOS_COMPLETABLES = ['situacion_habitacional','situacion_economica','situacion_educativa','redes_contencion','situacion_sanitaria'];
         const patch = {};
-        CAMPOS_COMPLETABLES.forEach(campo => {
+        CAMPOS_SITUACION_KOBO.forEach(campo => {
           const actual = personaActual[campo];
           const nuevo = prefill[campo];
-          if((actual == null || String(actual).trim() === '') && nuevo) patch[campo] = nuevo;
+          if(!nuevo) return;
+          const combinado = mergeLineasKobo(actual, nuevo);
+          if(combinado !== String(actual||'').trim()) patch[campo] = combinado;
         });
         if(Object.keys(patch).length){
           const { error: errPatch } = await client.from('personas').update(patch).eq('id', personaActual.id);
