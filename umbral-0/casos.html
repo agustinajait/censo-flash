@@ -1362,6 +1362,43 @@ function mostrarDuplicadosCasos(){
   `;
 }
 
+// Completa en una ficha YA EXISTENTE los campos que vinieron vacíos al
+// cargarla (30/11/2026, caso real de Mia Cubero/Dupla B: el envío de
+// KoBo no le aparecía como pendiente — por el bug de integrantes que ya
+// se arregló — así que cargó el caso a mano, tipeando la historia breve
+// pero sin los campos de situación habitacional/económica/educativa/
+// redes de contención, que si vienen en el envío de KoBo real). Hace lo
+// mismo que _prefillDesdeKobo() para un caso nuevo, pero sobre una
+// ficha que ya existe, y SOLO llena los campos que estén vacíos — nunca
+// pisa algo que la dupla ya haya cargado/editado a mano.
+async function completarDatosFaltantesDesdeKobo(indiceEnvio){
+  const e = koboExistentesSinValidarActuales[indiceEnvio];
+  if(!e) return;
+  try{
+    const client = await SupabaseClient.getClient();
+    const { data: personaRow, error: errGet } = await client.from('personas').select('*').eq('id', e.persona.id).single();
+    if(errGet) throw errGet;
+    const prefill = _prefillDesdeKobo(e.envio, false);
+    const CAMPOS_COMPLETABLES = ['situacion_habitacional','situacion_economica','situacion_educativa','redes_contencion','situacion_sanitaria','historia_breve','fecha_nacimiento','nacionalidad','estado_salud'];
+    const patch = {};
+    CAMPOS_COMPLETABLES.forEach(campo => {
+      const actual = personaRow[campo];
+      const nuevo = prefill[campo];
+      if((actual == null || String(actual).trim() === '') && nuevo){ patch[campo] = nuevo; }
+    });
+    if(!Object.keys(patch).length){
+      alert('No hay campos vacíos para completar — la ficha ya tiene cargado todo lo que trae este envío de KoBo.');
+      return;
+    }
+    const { error } = await client.from('personas').update(patch).eq('id', e.persona.id);
+    if(error) throw error;
+    alert('Se completaron estos campos desde KoBo: ' + Object.keys(patch).join(', '));
+    await cargarKoboPendientes();
+  }catch(err){
+    alert('No se pudo completar la ficha: ' + err.message);
+  }
+}
+
 async function ocultarCasoDesdeCasos(id){
   try{
     const client = await SupabaseClient.getClient();
@@ -3383,12 +3420,13 @@ function mostrarKoboPendientes(){
           </div>
         `;
         }).join('') : ''}
-        ${hayExistentesSinValidar ? koboExistentesSinValidarActuales.map(e => `
+        ${hayExistentesSinValidar ? koboExistentesSinValidarActuales.map((e, ei) => `
           <div class="kobo-pend-card" style="cursor:pointer;" onclick="Casos.abrirFicha('${e.persona.id}')">
             <div class="kobo-pend-txt">
               <strong>${esc(nombreDisplay(e.persona))}</strong> <span style="font-weight:normal;">(caso ya cargado)</span>
               <div class="meta">Hay un envío nuevo de KoBo sin validar todavía · ${e.envio.fecha ? new Date(e.envio.fecha).toLocaleDateString('es-AR') : ''} · cargado por ${esc(e.envio.operador||'—')}</div>
             </div>
+            <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); completarDatosFaltantesDesdeKobo(${ei})">📋 Completar ficha con este envío</button>
             <button class="btn btn-green btn-sm" onclick="event.stopPropagation(); Casos.abrirFicha('${e.persona.id}')">✅ Revisar y validar →</button>
           </div>
         `).join('') : ''}
