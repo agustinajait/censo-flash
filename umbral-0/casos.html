@@ -1344,17 +1344,17 @@ function mostrarDuplicadosCasos(){
   box.innerHTML = `
     <div class="kobo-pend">
       <div class="kobo-pend-head">⚠️ ${duplicadosCasosActuales.length} posible${duplicadosCasosActuales.length===1?'':'s'} duplicado${duplicadosCasosActuales.length===1?'':'s'}</div>
-      ${duplicadosCasosActuales.map(g => `
+      ${duplicadosCasosActuales.map((g, gi) => `
         <div class="kobo-pend-card" style="flex-direction:column;align-items:stretch;">
           <div class="kobo-pend-txt">
-            <strong>${esc(g.etiqueta)}</strong> — ${g.casos.length} casos cargados. Revisá cada uno y ocultá los que no correspondan (ninguno está pre-marcado como "el correcto" — el más viejo no siempre es el mejor cargado).
+            <strong>${esc(g.etiqueta)}</strong> — ${g.casos.length} casos cargados.
             ${g.casos.map((c) => `
               <div style="display:flex; align-items:center; gap:8px; margin-top:6px; font-size:0.82rem; color:#475569;">
                 <span>${esc(nombreDisplay(c))}${miPerfil && miPerfil.rol !== 'dupla' ? ' — dupla ' + esc(duplasMap[c.dupla_id] || '—') : ''}, cargado ${c.created_at ? new Date(c.created_at).toLocaleString('es-AR') : '—'}</span>
                 <button class="btn btn-outline btn-sm" onclick="Casos.abrirFicha('${c.id}')">👁️ Ver ficha</button>
-                <button class="btn btn-outline btn-sm" onclick="ocultarCasoDesdeCasos('${c.id}')">🙈 Ocultar</button>
               </div>
             `).join('')}
+            <button class="btn btn-blue btn-sm" style="margin-top:8px;" onclick="compararDuplicados(${gi})">🔍 Comparar y resolver</button>
           </div>
         </div>
       `).join('')}
@@ -1370,6 +1370,65 @@ async function ocultarCasoDesdeCasos(id){
     await revisarDuplicadosCasos();
     Casos.buscarPersonas(document.getElementById('buscar-input').value.trim());
   }catch(e){ alert('No se pudo ocultar: ' + e.message); }
+}
+
+// Comparación lado a lado antes de ocultar un duplicado (30/11/2026,
+// pedido de Agustina: "ocultar" sin más se llevaba puesta cualquier
+// carga que tuviera ese caso — ahora se ven las fichas completas una al
+// lado de la otra, con la cantidad de intervenciones/derivaciones/
+// seguimientos de cada una, para copiar lo que falte ANTES de confirmar
+// cuál se esconde.
+async function compararDuplicados(grupoIndex){
+  const grupo = duplicadosCasosActuales[grupoIndex];
+  if(!grupo) return;
+  const ids = grupo.casos.map(c => c.id);
+  const client = await SupabaseClient.getClient();
+  const [{ data: personasFull }, { data: intervenciones }, { data: seguimientos }, { data: derivaciones }] = await Promise.all([
+    client.from('personas').select('*').in('id', ids),
+    client.from('intervenciones').select('persona_id, fecha').in('persona_id', ids),
+    client.from('seguimientos').select('persona_id, fecha').in('persona_id', ids),
+    client.from('derivaciones').select('persona_id, tipo, estado').in('persona_id', ids),
+  ]);
+  const porId = new Map((personasFull||[]).map(p => [p.id, p]));
+  const contar = (arr, id) => (arr||[]).filter(x => x.persona_id === id).length;
+  const CAMPOS = [
+    ['Dupla', c => (miPerfil && miPerfil.rol !== 'dupla') ? (duplasMap[c.dupla_id] || '—') : null],
+    ['Cargado', c => c.created_at ? new Date(c.created_at).toLocaleString('es-AR') : '—'],
+    ['Estado', c => c.estado || '—'],
+    ['Historia breve', c => c.historia_breve || '—'],
+    ['Situación habitacional', c => c.situacion_habitacional || '—'],
+    ['Situación económica', c => c.situacion_economica || '—'],
+    ['Situación educativa', c => c.situacion_educativa || '—'],
+    ['Redes de contención', c => c.redes_contencion || '—'],
+    ['Intervenciones', c => contar(intervenciones, c.id)],
+    ['Seguimientos', c => contar(seguimientos, c.id)],
+    ['Derivaciones', c => contar(derivaciones, c.id)],
+  ].filter(([,fn]) => grupo.casos.some(c => fn(porId.get(c.id) || c) !== null));
+  const body = `
+    <div class="modal-sub">Revisá cada campo antes de ocultar — lo que esté solo en el que va a quedar oculto se pierde si no lo copiás a mano a la ficha que queda.</div>
+    <div style="overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:0.82rem;">
+        <thead><tr>
+          <th style="text-align:left;padding:6px 8px;border-bottom:1.5px solid #e2e8f0;">Campo</th>
+          ${grupo.casos.map(c => `<th style="text-align:left;padding:6px 8px;border-bottom:1.5px solid #e2e8f0;min-width:200px;">${esc(nombreDisplay(c))}</th>`).join('')}
+        </tr></thead>
+        <tbody>
+          ${CAMPOS.map(([label, fn]) => `
+            <tr>
+              <td style="padding:6px 8px;font-weight:700;color:#475569;vertical-align:top;white-space:nowrap;">${esc(label)}</td>
+              ${grupo.casos.map(c => `<td style="padding:6px 8px;vertical-align:top;white-space:pre-wrap;">${esc(String(fn(porId.get(c.id) || c)))}</td>`).join('')}
+            </tr>
+          `).join('')}
+          <tr>
+            <td style="padding:6px 8px;"></td>
+            ${grupo.casos.map(c => `<td style="padding:6px 8px;"><button class="btn btn-outline btn-sm" onclick="closeModal(); ocultarCasoDesdeCasos('${c.id}')">🙈 Ocultar esta</button></td>`).join('')}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="modal-foot"><button type="button" class="btn btn-outline" onclick="closeModal()">Cerrar sin ocultar ninguna</button></div>
+  `;
+  openModal('🔍 Comparar duplicados — ' + esc(grupo.etiqueta), body);
 }
 
 // Selector "Todas las duplas" en la búsqueda de casos — solo tiene
