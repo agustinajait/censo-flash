@@ -459,6 +459,14 @@ function parseUmbral0(row){
       notaRelacionesVinculos: campoSufijo(row, 'nota_relaciones_vinculos'),
 
       // Situación sanitaria
+      // enfFisica/enfMental + su observación en texto libre (30/11/2026,
+      // pedido de Agustina: "debe tener una descripción libre también
+      // cada item" — KoBo sí las pregunta, antes no se leían en absoluto
+      // y se perdían).
+      enfFisica: campoSufijoBool(row, 'enf_fisica'),
+      enfFisicaObservaciones: campoSufijo(row, 'enf_fisica_observaciones'),
+      enfMental: campoSufijoBool(row, 'enf_mental'),
+      enfMentalObservaciones: campoSufijo(row, 'enf_mental_observaciones'),
       embarazo: campoSufijoBool(row, 'embarazo'),
       seAtiendeHospital: campoSufijoBool(row, 'se_atiende_hospital'),
       seAtiendeHospitalCual: campoSufijo(row, 'se_atiende_hospital_cual'),

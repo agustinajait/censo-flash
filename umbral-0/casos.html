@@ -2561,6 +2561,10 @@ function _prefillDesdeKobo(p, esSinIdentificar){
       ['De dónde vino antes de la calle', per.lugarViviendaPrevia],
       ['Tenencia de la vivienda previa', per.tenenciaViviendaPrevia],
       ['Con quién vivía antes', (per.conQuienVivias||[]).join(', ')],
+      ['Motivo de la situación de calle', (per.motivoCalle||[]).join(', ')],
+      // 30/11/2026, pedido de Agustina: cada situación necesita también
+      // una descripción libre, no solo preguntas cerradas de KoBo.
+      ['Motivo (nota del equipo)', per.infoCualitativaMotivos],
     ]),
     situacion_economica: lineasKobo([
       ['Tiene actividad económica', per.actividad === true ? 'Sí' : (per.actividad === false ? 'No' : '')],
@@ -2579,6 +2583,12 @@ function _prefillDesdeKobo(p, esSinIdentificar){
       ['Relaciones y vínculos (nota del equipo)', per.notaRelacionesVinculos],
     ]),
     situacion_sanitaria: lineasKobo([
+      // 30/11/2026, pedido de Agustina: cada situación necesita también
+      // una descripción libre, no solo preguntas cerradas de KoBo —
+      // estas dos (enfermedad física/mental + su observación en texto
+      // libre) ya las pregunta KoBo pero antes no se leían en absoluto.
+      ['Enfermedad física', per.enfFisica === true ? (per.enfFisicaObservaciones || 'Sí') : (per.enfFisica === false ? (per.enfFisicaObservaciones || 'No') : '')],
+      ['Enfermedad mental', per.enfMental === true ? (per.enfMentalObservaciones || 'Sí') : (per.enfMental === false ? (per.enfMentalObservaciones || 'No') : '')],
       ['Embarazo', per.embarazo === true ? 'Sí' : (per.embarazo === false ? 'No' : '')],
       ['Se atiende en un hospital', per.seAtiendeHospital === true ? (per.seAtiendeHospitalCual || 'Sí') : (per.seAtiendeHospital === false ? 'No' : '')],
       ['Discapacidad', per.discapacidad === true ? (per.discapacidadCual || 'Sí') : (per.discapacidad === false ? 'No' : '')],
