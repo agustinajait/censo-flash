@@ -299,9 +299,18 @@ const LUGAR_GEOGRAFICO_LABELS = {
   otro_pais: 'Otro país',
   nsnc: 'No sabe / no contesta',
 };
-function legibleLugar(codigo){
+// `detalle` (30/11/2026, pedido de Agustina): cuando el código es
+// 'otra_provincia' u 'otro_pais', KoBo pregunta además CUÁL (campos
+// 'provincia_1'/'provincia_2' en el XLSForm — confirmado contra datos
+// reales que provincia_2 va con 'lugar_nacimiento' y provincia_1 con
+// 'lugar_vivienda_previa', aunque el nombre no lo sugiera), pero esa
+// respuesta se perdía: quedaba "Otra provincia" sin más. Ahora se suma
+// entre paréntesis si vino algo.
+function legibleLugar(codigo, detalle){
   if(!codigo) return codigo;
-  return LUGAR_GEOGRAFICO_LABELS[codigo] || legible(codigo);
+  const base = LUGAR_GEOGRAFICO_LABELS[codigo] || legible(codigo);
+  if((codigo === 'otra_provincia' || codigo === 'otro_pais') && detalle) return `${base} (${legible(detalle)})`;
+  return base;
 }
 
 // Operador por DNI (17/11/2026, pedido de Agustina: "tiene que ser el
@@ -436,8 +445,8 @@ function parseUmbral0(row){
       // nació (lugarNacimiento, no se cargaba todavía) y de dónde vino
       // justo antes de la calle (lugarViviendaPrevia, ya se cargaba,
       // pero con legible() genérico en vez de LUGAR_GEOGRAFICO_LABELS).
-      lugarNacimiento: legibleLugar(campoSufijo(row, 'lugar_nacimiento')),
-      lugarViviendaPrevia: legibleLugar(campoSufijo(row, 'lugar_vivienda_previa')),
+      lugarNacimiento: legibleLugar(campoSufijo(row, 'lugar_nacimiento'), campoSufijo(row, 'provincia_2')),
+      lugarViviendaPrevia: legibleLugar(campoSufijo(row, 'lugar_vivienda_previa'), campoSufijo(row, 'provincia_1')),
       tenenciaViviendaPrevia: legible(campoSufijo(row, 'tenencia_vivienda_previa')),
       conQuienVivias: opcionesMultiples(row, 'con_quien_vivias'),
 
