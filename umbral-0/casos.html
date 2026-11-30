@@ -2833,7 +2833,7 @@ async function cargarKoboPendientes(){
     // Marina Zabala (hoy en Dupla G) tenía una fila vieja e inactiva en
     // Dupla C desde septiembre — sus envíos de KoBo reales (de Dupla G)
     // aparecían como "pendientes de confirmar" también en Dupla C.
-    const [{ data: integrantes }, { data: personasPropias }, { data: validacionesPropias }, koboParseadas] = await Promise.all([
+    const [{ data: integrantes }, { data: personasPropias }, { data: validacionesPropias }, koboParseadas, jornadaHoyHeader] = await Promise.all([
       client.from('integrantes').select('nombre,apellido,dni').eq('dupla_id', miPerfil.dupla_id).eq('activo', true),
       client.from('personas').select('id,nombre,apellido,dni,sin_identificar').eq('dupla_id', miPerfil.dupla_id),
       // persona_id (antes no se pedía) hace falta para el aviso nuevo de
@@ -2841,10 +2841,32 @@ async function cargarKoboPendientes(){
       // created_at también hace falta para ese mismo aviso (ver más abajo).
       client.from('kobo_validaciones').select('kobo_submission_id, persona_id, created_at').eq('dupla_id', miPerfil.dupla_id),
       obtenerKoboRowsParseadas(project, form),
+      client.from('jornadas').select('id').eq('dupla_id', miPerfil.dupla_id).eq('fecha', hoyStr()).maybeSingle(),
     ]);
 
-    const misIntegrantes = integrantes || []; // con dni — ver operadorCoincideConIntegrante() en config/umbral-0.js
-    const misNombres = (integrantes||[])
+    // Gente de OTRA dupla que hoy quedó marcada presente acá como
+    // "reemplazo" (30/11/2026, pedido de Agustina: "que de ahora en más
+    // la reconozca sola" — caso real de Mia Cubero cubriendo una dupla
+    // distinta casi todos los días). Ya existía el mecanismo de
+    // reemplazo al marcar presentes (jornadas_presentes guarda el
+    // integrante_id real sea de la dupla que sea), pero acá el matcheo
+    // de KoBo solo miraba el roster fijo de `integrantes` por dupla_id.
+    // `integrantes_publico` (vista sin RLS, ver _cargarIntegrantesTodos())
+    // deja leer nombre/apellido de cualquier dupla.
+    let presentesDeReemplazo = [];
+    if(jornadaHoyHeader && jornadaHoyHeader.data && jornadaHoyHeader.data.id){
+      const { data: presentesRows } = await client.from('jornadas_presentes')
+        .select('integrante_id').eq('jornada_id', jornadaHoyHeader.data.id);
+      const idsPresentesHoy = (presentesRows||[]).map(p => p.integrante_id).filter(Boolean);
+      if(idsPresentesHoy.length){
+        const { data: extraRows } = await client.from('integrantes_publico')
+          .select('nombre, apellido').in('id', idsPresentesHoy);
+        presentesDeReemplazo = extraRows || [];
+      }
+    }
+
+    const misIntegrantes = [...(integrantes||[]), ...presentesDeReemplazo]; // con dni cuando es de la dupla propia — ver operadorCoincideConIntegrante() en config/umbral-0.js
+    const misNombres = misIntegrantes
       .map(i => `${i.nombre||''} ${i.apellido||''}`)
       .filter(n => n.trim());
     // esDniPlaceholderDup() (definida más arriba, ya usada en
