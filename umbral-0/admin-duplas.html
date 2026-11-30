@@ -3005,7 +3005,7 @@ async function calcularAsistencia(){
     (duplas||[]).forEach(d => { duplaIdACodigo[d.id] = d.codigo; });
     if((jornadas||[]).length){
       const { data: presentesRows } = await client.from('jornadas_presentes')
-        .select('jornada_id, integrante_id, integrantes(nombre, apellido, activo, dupla_id)')
+        .select('jornada_id, integrante_id, integrantes(nombre, apellido, activo, dupla_id, dni)')
         .in('jornada_id', jornadas.map(j => j.id));
       (presentesRows||[]).forEach(p => {
         const nombre = `${p.integrantes?.nombre||''} ${p.integrantes?.apellido||''}`.trim();
@@ -3013,7 +3013,7 @@ async function calcularAsistencia(){
         jornadaIdsConfirmadas.add(p.jornada_id);
         (presentesPorJornada[p.jornada_id] = presentesPorJornada[p.jornada_id] || []).push(nombre);
         const entry = diasPorIntegranteId[p.integrante_id] || {
-          nombre, activo: p.integrantes?.activo !== false,
+          nombre, activo: p.integrantes?.activo !== false, dni: p.integrantes?.dni || null,
           duplaCodigo: duplaIdACodigo[p.integrantes?.dupla_id] || '—', diasConfirmados: 0, diasInferidos: 0, horas: 0,
         };
         entry.diasConfirmados++;
@@ -3028,7 +3028,7 @@ async function calcularAsistencia(){
     // abajo en este mismo cálculo, no es nuevo para esta pantalla.
     const inferido = await inferirPresentesPorKobo(jornadas, jornadaIdsConfirmadas, duplas, horasPorJornadaId);
     Object.entries(inferido.diasPorIntegranteId).forEach(([id, datos]) => {
-      const entry = diasPorIntegranteId[id] || { nombre: datos.nombre, activo: datos.activo, duplaCodigo: datos.duplaCodigo, diasConfirmados: 0, diasInferidos: 0, horas: 0 };
+      const entry = diasPorIntegranteId[id] || { nombre: datos.nombre, activo: datos.activo, dni: datos.dni || null, duplaCodigo: datos.duplaCodigo, diasConfirmados: 0, diasInferidos: 0, horas: 0 };
       entry.diasInferidos += datos.dias;
       entry.horas += datos.horas || 0;
       diasPorIntegranteId[id] = entry;
@@ -3042,9 +3042,35 @@ async function calcularAsistencia(){
     // cargado, el monto queda sin calcular (null) en vez de inventar un
     // precio de 0.
     const precioHora = window.PROJECT_CONFIG && window.PROJECT_CONFIG.precioHora;
-    const diasPorIntegrante = Object.values(diasPorIntegranteId)
-      .map(p => ({ ...p, diasTotal: p.diasConfirmados + p.diasInferidos, monto: precioHora ? p.horas * precioHora : null }))
-      .sort((a,b) => b.diasTotal - a.diasTotal || a.nombre.localeCompare(b.nombre));
+    const diasPorIntegranteSinFusionar = Object.values(diasPorIntegranteId)
+      .map(p => ({ ...p, diasTotal: p.diasConfirmados + p.diasInferidos, monto: precioHora ? p.horas * precioHora : null }));
+    // Fusiona en una sola línea las filas que comparten DNI — pasa cuando
+    // alguien cambió de dupla y quedó con dos filas de integrante (la
+    // vieja, dada de baja o no, y la nueva) en vez de reasignarle la
+    // misma (30/11/2026, pedido de Agustina sobre Rocío Zabala/Fabián
+    // Fernández: "sumalo en una sola línea por persona" — sin perder el
+    // detalle de qué días fueron en cada dupla, que va en la columna
+    // "Dupla" como "G + D"). Sin DNI cargado no se fusiona con nadie
+    // (podría mezclar a dos personas distintas por error).
+    const gruposPorDni = new Map();
+    diasPorIntegranteSinFusionar.forEach(p => {
+      const clave = p.dni || `sin-dni:${p.nombre}`;
+      (gruposPorDni.get(clave) || gruposPorDni.set(clave, []).get(clave)).push(p);
+    });
+    const diasPorIntegrante = Array.from(gruposPorDni.values()).map(grupo => {
+      if(grupo.length === 1) return grupo[0];
+      const principal = grupo.find(p => p.activo) || grupo[0];
+      return {
+        nombre: principal.nombre, dni: principal.dni,
+        activo: grupo.some(p => p.activo),
+        duplaCodigo: Array.from(new Set(grupo.map(p => p.duplaCodigo))).sort().join(' + '),
+        diasConfirmados: grupo.reduce((a,p) => a+p.diasConfirmados, 0),
+        diasInferidos: grupo.reduce((a,p) => a+p.diasInferidos, 0),
+        diasTotal: grupo.reduce((a,p) => a+p.diasTotal, 0),
+        horas: grupo.reduce((a,p) => a+p.horas, 0),
+        monto: grupo.every(p => p.monto != null) ? grupo.reduce((a,p) => a+p.monto, 0) : null,
+      };
+    }).sort((a,b) => b.diasTotal - a.diasTotal || a.nombre.localeCompare(b.nombre));
 
     const resumen = duplasAMostrar.map(d => {
       const propias = (jornadasPorDupla[d.id] || []).filter(j => j.inicio);
@@ -3644,7 +3670,7 @@ async function inferirPresentesPorKobo(jornadas, jornadaIdsConfirmadas, duplas, 
       vistoPorPersonaYFecha.add(clavePersonaFecha);
       const nombre = `${i.nombre||''} ${i.apellido||''}`.trim();
       const entry = resultado.diasPorIntegranteId[i.id] || {
-        nombre, activo: i.activo !== false, duplaCodigo: duplaIdACodigo[i.dupla_id] || '—', dias: 0, horas: 0,
+        nombre, activo: i.activo !== false, dni: i.dni || null, duplaCodigo: duplaIdACodigo[i.dupla_id] || '—', dias: 0, horas: 0,
       };
       entry.dias++;
       const jornada = pendientes.get(clave);
