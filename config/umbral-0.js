@@ -459,6 +459,12 @@ function parseUmbral0(row){
       // Situación educativa
       asisteEducativo: legible(campoSufijo(row, 'asiste_educativo')),
       maxNivelEducativo: legible(campoSufijo(row, 'max_nivel_educativo')),
+      // Única pregunta de texto libre que KoBo hace en esta sección (solo
+      // si contestó que asiste) — no hay una "nota del equipo" genérica
+      // acá como en habitacional/económica/redes, pedido de Agustina
+      // 30/11/2026 tras notar que Situación Educativa quedó sin ningún
+      // texto libre.
+      carreraEstudia: campoSufijo(row, 'carrera_estudia'),
 
       // Redes de contención
       vinculos: legible(campoSufijo(row, 'vinculos')), // select (ej. "solo"), NO es Sí/No — confirmado contra datos reales
