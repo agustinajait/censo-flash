@@ -2607,6 +2607,11 @@ function _prefillDesdeKobo(p, esSinIdentificar){
     situacion_educativa: lineasKobo([
       ['Asiste a un espacio educativo', per.asisteEducativo],
       ['Máximo nivel educativo alcanzado', per.maxNivelEducativo],
+      // 30/11/2026, pedido de Agustina: esta sección se había quedado sin
+      // ningún texto libre (KoBo no tiene una "nota del equipo" genérica
+      // acá) — esta es la única pregunta abierta que hace, y solo si la
+      // persona contestó que sí asiste.
+      ['Carrera/curso que estudia', per.carreraEstudia],
     ]),
     redes_contencion: lineasKobo([
       ['Vínculos actuales', per.vinculos],
