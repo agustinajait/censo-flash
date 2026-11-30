@@ -451,6 +451,12 @@ window.PROJECT_CONFIG_CENSO_FLASH = {
   // miércoles (3) entre "desde" y "hasta" (getDay(): domingo=0 ... sábado=6).
   calendario: { desde:'2026-08-01', hasta:'2026-12-31', diasSemana:[2,3] },
   appsScriptUrl: 'https://script.google.com/macros/s/AKfycbyqqp7fEA-A0jAtMHr7x5KaWkkxQzQ7EJVdGcC7l4PQPN2wTpEyVssTnji8-skojO1Esg/exec',
+  // Además de guardar el cierre en la planilla (arriba), avisa a E-Mood
+  // (la plataforma que valida el pago de las duplas) vía
+  // netlify/functions/emood-cierre.js -- ver avisarCierreAEmood() en
+  // shared/js/cierre-form.js. Requiere configurar EMOOD_SUPABASE_URL /
+  // EMOOD_SB_KEY / EMOOD_SECRET en las variables de entorno de Netlify.
+  emoodWebhook: true,
   // Clave para leer Cierres+Presentes en vivo desde el Apps Script (doGet).
   // Tiene que coincidir EXACTO con la constante KEY del doGet en el script.
   // No es un secreto fuerte (viaja en el JS del navegador, como el resto de

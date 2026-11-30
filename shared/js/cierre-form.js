@@ -159,10 +159,51 @@ async function enviar(){
     document.getElementById('form-area').style.display = 'none';
     document.getElementById('status').style.display = 'block';
     window.scrollTo(0,0);
+    if(CFG.emoodWebhook){
+      await avisarCierreAEmood({ dupla, dia, responsable, inicio, cierre, registros, inconvenientes, situaciones, observaciones });
+    }
   }catch(e){
     btn.disabled = false;
     btn.innerHTML = '📤 Enviar cierre del operativo';
     alert('Error al enviar. Verificá tu conexión e intentá nuevamente.');
+  }
+}
+
+// ── E-MOOD — integración de asistencia para validación de pago ──────────
+// Mismo mecanismo que umbral-0/casos.html (avisarCierreAEmood): un llamado
+// por día efectivamente trabajado, vía la función serverless
+// netlify/functions/emood-cierre.js (el secreto de la organización nunca
+// viaja al navegador). Solo corre si el proyecto tiene `emoodWebhook: true`
+// en su config -- hoy únicamente Censo Flash; Umbral 0 sigue llegando a
+// E-Mood por su propio camino en casos.html, no por este formulario.
+//
+// No bloquea el cierre: el envío principal (Apps Script) ya se hizo antes
+// de llamar a esto. Si falla, se avisa para que coordinación lo cargue a
+// mano -- el registro de pago de ese día no se puede perder en silencio.
+async function avisarCierreAEmood({ dupla, dia, responsable, inicio, cierre, registros, inconvenientes, situaciones, observaciones }){
+  try{
+    const resp = await fetch('/.netlify/functions/emood-cierre', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        p_dupla: normDuplaLocal(dupla) || dupla,
+        p_fecha: dia,
+        p_responsable: responsable || '',
+        p_horario: `${inicio || '—'} a ${cierre || '—'}`,
+        p_cantidad_registros: String(registros || ''),
+        p_inconvenientes: inconvenientes || '',
+        p_situaciones_urgentes: situaciones || '',
+        p_observaciones: observaciones || '',
+      }),
+    });
+    if(!resp.ok){
+      const cuerpo = await resp.text().catch(()=>'');
+      console.error('E-Mood respondió con error al cerrar la jornada', resp.status, cuerpo);
+      alert('El cierre se envió bien, pero no se pudo avisar a E-Mood (para la validación de pago). Avisá a coordinación para que lo carguen a mano.');
+    }
+  }catch(e){
+    console.error('No se pudo avisar a E-Mood del cierre de jornada', e);
+    alert('El cierre se envió bien, pero no se pudo avisar a E-Mood (para la validación de pago). Avisá a coordinación para que lo carguen a mano.');
   }
 }
 
