@@ -473,8 +473,15 @@ function parseUmbral0(row){
       // cada item" — KoBo sí las pregunta, antes no se leían en absoluto
       // y se perdían).
       enfFisica: campoSufijoBool(row, 'enf_fisica'),
+      // Si contestó que sí, KoBo pregunta además CUÁL enfermedad (campo
+      // "enf_fisica_cual") — encontrado 30/11/2026 probando un caso real
+      // (Walter Leiva, DNI 31675442): KoBo tenía "Esclerosis múltiple"
+      // cargado ahí y se perdía porque nunca se leía este campo, mostrando
+      // solo la observación genérica.
+      enfFisicaCual: campoSufijo(row, 'enf_fisica_cual'),
       enfFisicaObservaciones: campoSufijo(row, 'enf_fisica_observaciones'),
       enfMental: campoSufijoBool(row, 'enf_mental'),
+      enfMentalCual: campoSufijo(row, 'enf_mental_cual'),
       enfMentalObservaciones: campoSufijo(row, 'enf_mental_observaciones'),
       embarazo: campoSufijoBool(row, 'embarazo'),
       seAtiendeHospital: campoSufijoBool(row, 'se_atiende_hospital'),

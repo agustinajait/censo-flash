@@ -2619,8 +2619,13 @@ function _prefillDesdeKobo(p, esSinIdentificar){
       // una descripción libre, no solo preguntas cerradas de KoBo —
       // estas dos (enfermedad física/mental + su observación en texto
       // libre) ya las pregunta KoBo pero antes no se leían en absoluto.
-      ['Enfermedad física', per.enfFisica === true ? (per.enfFisicaObservaciones || 'Sí') : (per.enfFisica === false ? (per.enfFisicaObservaciones || 'No') : '')],
-      ['Enfermedad mental', per.enfMental === true ? (per.enfMentalObservaciones || 'Sí') : (per.enfMental === false ? (per.enfMentalObservaciones || 'No') : '')],
+      // Si contestó que sí tiene, se antepone CUÁL enfermedad (KoBo lo
+      // pregunta aparte) a la observación en texto libre — antes solo se
+      // mostraba la observación y el "cuál" se perdía (encontrado
+      // 30/11/2026 probando un caso real, ver enfFisicaCual en
+      // config/umbral-0.js).
+      ['Enfermedad física', per.enfFisica === true ? ([per.enfFisicaCual, per.enfFisicaObservaciones].filter(Boolean).join(' — ') || 'Sí') : (per.enfFisica === false ? (per.enfFisicaObservaciones || 'No') : '')],
+      ['Enfermedad mental', per.enfMental === true ? ([per.enfMentalCual, per.enfMentalObservaciones].filter(Boolean).join(' — ') || 'Sí') : (per.enfMental === false ? (per.enfMentalObservaciones || 'No') : '')],
       ['Embarazo', per.embarazo === true ? 'Sí' : (per.embarazo === false ? 'No' : '')],
       ['Se atiende en un hospital', per.seAtiendeHospital === true ? (per.seAtiendeHospitalCual || 'Sí') : (per.seAtiendeHospital === false ? 'No' : '')],
       ['Discapacidad', per.discapacidad === true ? (per.discapacidadCual || 'Sí') : (per.discapacidad === false ? 'No' : '')],
