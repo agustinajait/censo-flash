@@ -2561,6 +2561,10 @@ function _prefillDesdeKobo(p, esSinIdentificar){
       ['De dónde vino antes de la calle', per.lugarViviendaPrevia],
       ['Tenencia de la vivienda previa', per.tenenciaViviendaPrevia],
       ['Con quién vivía antes', (per.conQuienVivias||[]).join(', ')],
+      ['Motivo de la situación de calle', (per.motivoCalle||[]).join(', ')],
+      // 30/11/2026, pedido de Agustina: cada situación necesita también
+      // una descripción libre, no solo preguntas cerradas de KoBo.
+      ['Motivo (nota del equipo)', per.infoCualitativaMotivos],
     ]),
     situacion_economica: lineasKobo([
       ['Tiene actividad económica', per.actividad === true ? 'Sí' : (per.actividad === false ? 'No' : '')],
@@ -2579,6 +2583,12 @@ function _prefillDesdeKobo(p, esSinIdentificar){
       ['Relaciones y vínculos (nota del equipo)', per.notaRelacionesVinculos],
     ]),
     situacion_sanitaria: lineasKobo([
+      // 30/11/2026, pedido de Agustina: cada situación necesita también
+      // una descripción libre, no solo preguntas cerradas de KoBo —
+      // estas dos (enfermedad física/mental + su observación en texto
+      // libre) ya las pregunta KoBo pero antes no se leían en absoluto.
+      ['Enfermedad física', per.enfFisica === true ? (per.enfFisicaObservaciones || 'Sí') : (per.enfFisica === false ? (per.enfFisicaObservaciones || 'No') : '')],
+      ['Enfermedad mental', per.enfMental === true ? (per.enfMentalObservaciones || 'Sí') : (per.enfMental === false ? (per.enfMentalObservaciones || 'No') : '')],
       ['Embarazo', per.embarazo === true ? 'Sí' : (per.embarazo === false ? 'No' : '')],
       ['Se atiende en un hospital', per.seAtiendeHospital === true ? (per.seAtiendeHospitalCual || 'Sí') : (per.seAtiendeHospital === false ? 'No' : '')],
       ['Discapacidad', per.discapacidad === true ? (per.discapacidadCual || 'Sí') : (per.discapacidad === false ? 'No' : '')],
@@ -6296,8 +6306,21 @@ const Casos = {
   // quedaba más pobre que dejar que la dupla cuente lo que pasó; en cambio
   // se la guía para que lo escriba más completo (ver hints en los
   // textarea de "Historia breve"/"Descripción"/"Nota").
+  // 30/11/2026, pedido de Agustina ("este formato de INFORME SOCIAL...
+  // debe compartirse siempre que se comparte un caso"): reemplaza el
+  // mensaje corto de antes (Fecha/Dupla/Ubicación/Devolución en un solo
+  // bloque) por este, con encabezado + datos personales + las 5
+  // situaciones del legajo, siguiendo la plantilla que pasó. Confirmado
+  // con ella: el relato libre de la intervención (diálogo, qué se
+  // ofreció/acordó) se mantiene al final, en su propia sección
+  // "DEVOLUCIÓN" — no se pierde esa info, solo se reordena.
   _armarMensajeCasoWhatsapp(persona, tipoLabel, resumen, acciones){
-    const duplaCod = (miPerfil && duplasMap[miPerfil.dupla_id]) || 'mi dupla';
+    const d = duplasPorId[miPerfil && miPerfil.dupla_id];
+    const TURNO_LABEL_INFORME = { T1:'Mañana', T2:'Mediodía', T3:'Tarde', T4:'Noche' };
+    const turnoTxt = (d && (TURNO_LABEL_INFORME[d.turno] || d.turno)) || 'Sin dato';
+    const operadoresTxt = (presentesHoy && presentesHoy.length) ? presentesHoy.join(', ') : 'Sin dato';
+    const direccionTxt = [persona.punto_contacto, persona.comuna ? `Comuna ${persona.comuna}` : null].filter(Boolean).join(' — ') || 'Sin dato';
+    const ahora = new Date();
     const accionesTxt = (acciones||[]).map(cod => ACCIONES_INTERVENCION_LABELS[cod] || cod).join(', ');
     const edad = calcEdad(persona.fecha_nacimiento);
     // (23/10/2026, pedido de Agustina) — ya no se pregunta en el alta
@@ -6308,19 +6331,43 @@ const Casos = {
     const interesCurso = persona.interes_curso_laboral === true ? 'Sí'
       : persona.interes_curso_laboral === false ? 'No' : null;
     return [
-      `📋 Umbral 0 — Devolución`,
-      `Fecha: ${fmtFechaSolo(new Date().toISOString())}`,
-      `Dupla interviniente: ${duplaCod}`,
-      `Ubicación: ${persona.punto_contacto || 'Sin dato'}`,
-      `Nombre y Apellido: ${nombreDisplay(persona)}`,
-      `DNI: ${persona.dni || 'Sin DNI'}`,
-      `Fecha de nacimiento: ${persona.fecha_nacimiento ? fmtFechaSolo(persona.fecha_nacimiento) : 'Sin dato'}`,
-      `Edad: ${edad || 'Sin dato'}`,
+      `📋 Informe social — Umbral 0`,
+      ``,
+      `ENCABEZADO`,
+      `▸ Fecha: ${fmtFechaSolo(ahora.toISOString())}`,
+      `▸ Hora: ${ahora.toLocaleTimeString('es-AR', { hour:'2-digit', minute:'2-digit' })}`,
+      `▸ Turno: ${turnoTxt}`,
+      `▸ Dirección y comuna: ${direccionTxt}`,
+      `▸ Operadores: ${operadoresTxt}${d ? ` (Dupla ${d.codigo})` : ''}`,
+      ``,
+      `DATOS PERSONALES`,
+      `▸ Nombre y apellido: ${nombreDisplay(persona)}`,
+      `▸ DNI: ${persona.dni || 'Sin DNI'}`,
+      `▸ Fecha de nacimiento: ${persona.fecha_nacimiento ? fmtFechaSolo(persona.fecha_nacimiento) : 'Sin dato'}`,
+      `▸ Edad: ${edad || 'Sin dato'}`,
+      `▸ Nacionalidad: ${persona.nacionalidad || 'Sin dato'}`,
+      ``,
+      `SITUACIÓN HABITACIONAL`,
+      persona.situacion_habitacional || '—',
+      ``,
+      `SITUACIÓN ECONÓMICA`,
+      persona.situacion_economica || '—',
+      ``,
+      `SITUACIÓN SANITARIA`,
+      persona.situacion_sanitaria || '—',
+      ``,
+      `REDES DE CONTENCIÓN`,
+      persona.redes_contencion || '—',
+      ``,
+      `SITUACIÓN EDUCATIVA`,
+      persona.situacion_educativa || '—',
+      ``,
+      `DEVOLUCIÓN`,
       `Tipo: ${tipoLabel}`,
       accionesTxt ? `Acciones: ${accionesTxt}` : null,
       interesCurso ? `¿Interesado en curso socioproductivo/laboral/oficios?: ${interesCurso}` : null,
-      `Devolución: ${resumen || '(sin descripción — completar antes de compartir)'}`,
-    ].filter(Boolean).join('\n');
+      resumen || '(sin descripción — completar antes de compartir)',
+    ].filter(x => x !== null).join('\n');
   },
   _ofrecerCompartirCasoWhatsapp(persona, tipoLabel, resumen, acciones){
     _mensajeCompartirCasoActual = Casos._armarMensajeCasoWhatsapp(persona, tipoLabel, resumen, acciones);
