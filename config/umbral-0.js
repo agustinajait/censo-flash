@@ -125,6 +125,15 @@ const TERMINO_INTERVENCION_LABELS = {
   derivacion_internacion_asa: 'Derivación a internación (ASA)',
   derivacion_casa_vincular: 'Derivación a Casa Vincular',
   policia: 'Contacto con Policía / 911',
+  // 1/12/2026, encontrado comparando el reporte semanal contra el que
+  // manda GOPA (gobierno): estos dos códigos existen de verdad en la
+  // pregunta de KoBo y las duplas los están cargando, pero nunca se
+  // habían agregado acá — quedaban sin etiqueta legible Y sin contar
+  // como derivación (ver CODIGOS_DERIVACION_GOPA más abajo), lo que
+  // hacía que el reporte subcontara derivaciones reales (4 de 11 esa
+  // semana, con los otros 7 repartidos entre 'cis' y 'sas').
+  cis: 'Derivación a CIS',
+  sas: 'Derivación a SAS',
   otro: 'Otro',
 };
 
@@ -153,6 +162,8 @@ const CODIGOS_DERIVACION_GOPA = [
   'derivacion_internacion_asa',
   'derivacion_casa_vincular',
   'policia',
+  'cis',
+  'sas',
 ];
 
 // Qué hizo el operador con el caso, confirmado ACÁ en la plataforma (no
