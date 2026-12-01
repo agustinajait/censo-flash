@@ -3430,8 +3430,11 @@ function mostrarKoboPendientes(){
       <div class="kobo-pend">
         <details class="form-section">
         <summary>📥 ${totalParaConfirmar} caso${totalParaConfirmar===1?'':'s'} de KoBo para confirmar</summary>
+        ${totalParaConfirmar > 5 ? `
+        <input type="text" class="input-buscar-kobo-pend" placeholder="🔎 Buscar por nombre o DNI entre los ${totalParaConfirmar} casos…" oninput="filtrarKoboPendCards(this.value)" style="width:100%;margin-bottom:8px;">
+        ` : ''}
         ${hayAltas ? koboPendientesActuales.map((p, idx) => `
-          <div class="kobo-pend-card">
+          <div class="kobo-pend-card" data-buscar="${esc(sinAcentos(`${p.persona.nombre||''} ${p.persona.apellido||''} ${p.persona.dni||''}`))}">
             <div class="kobo-pend-txt">
               <strong>${esc(`${p.persona.nombre||''} ${p.persona.apellido||''}`.trim() || '(sin nombre en KoBo)')}</strong> · DNI ${esc(p.persona.dni)}
               <div class="meta">${esc(p.tipo||'Intervención')} · ${p.fecha ? new Date(p.fecha).toLocaleDateString('es-AR') : ''} · cargado por ${esc(p.operador||'—')}</div>
@@ -3440,7 +3443,7 @@ function mostrarKoboPendientes(){
           </div>
         `).join('') : ''}
         ${hayContinuaciones ? koboPosiblesContinuacionesActuales.map((c, idx) => `
-          <div class="kobo-pend-card kobo-pend-continuacion">
+          <div class="kobo-pend-card kobo-pend-continuacion" data-buscar="${esc(sinAcentos(`${c.envio.persona.nombre||''} ${c.envio.persona.apellido||''} ${c.persona.nombre||''} ${c.persona.apellido||''}`))}">
             <div class="kobo-pend-txt">
               <strong>${esc(`${(c.envio.persona.nombre||'')} ${(c.envio.persona.apellido||'')}`.trim())}</strong>
               <div class="meta">¿Es la misma persona que <strong>${esc(`${c.persona.nombre||''} ${c.persona.apellido||''}`.trim())}</strong>, ya cargada acá? · ${c.envio.fecha ? new Date(c.envio.fecha).toLocaleDateString('es-AR') : ''} · cargado por ${esc(c.envio.operador||'—')}</div>
@@ -3485,7 +3488,7 @@ function mostrarKoboPendientes(){
             titulo = `${esc(p.tipo||'Intervención')} (sin nombre ni DNI)`;
           }
           return `
-          <div class="kobo-pend-card">
+          <div class="kobo-pend-card" data-buscar="${esc(sinAcentos(nombreCompleto))}">
             <div class="kobo-pend-txt">
               <strong>${titulo}</strong>
               <div class="meta">${esc(p.tipo||'Intervención')} · ${p.fecha ? new Date(p.fecha).toLocaleDateString('es-AR') : ''} · cargado por ${esc(p.operador||'—')}${p.persona.caracteristicas ? ' · ' + esc(p.persona.caracteristicas) : ''}${(p.lat!=null && p.lng!=null) ? ` · <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener" onclick="event.stopPropagation()">🗺️ Ver ubicación</a>` : ''}</div>
@@ -3495,7 +3498,7 @@ function mostrarKoboPendientes(){
         `;
         }).join('') : ''}
         ${hayExistentesSinValidar ? koboExistentesSinValidarActuales.map((e, ei) => `
-          <div class="kobo-pend-card" style="cursor:pointer;" onclick="Casos.abrirFicha('${e.persona.id}')">
+          <div class="kobo-pend-card" style="cursor:pointer;" onclick="Casos.abrirFicha('${e.persona.id}')" data-buscar="${esc(sinAcentos(`${e.persona.nombre||''} ${e.persona.apellido||''} ${e.persona.dni||''}`))}">
             <div class="kobo-pend-txt">
               <strong>${esc(nombreDisplay(e.persona))}</strong> <span style="font-weight:normal;">(caso ya cargado)</span>
               <div class="meta">Hay un envío nuevo de KoBo sin validar todavía · ${e.envio.fecha ? new Date(e.envio.fecha).toLocaleDateString('es-AR') : ''} · cargado por ${esc(e.envio.operador||'—')}</div>
@@ -3508,6 +3511,24 @@ function mostrarKoboPendientes(){
       </div>
     ` : ''}
   `;
+}
+
+// Buscador dentro de "📥 N casos de KoBo para confirmar" (1/12/2026,
+// pedido de Agustina): con el tiempo se acumulan decenas de envíos sin
+// confirmar (altas nuevas + casos ya cargados con envío sin validar
+// mezclados en la misma lista, con tarjetas de distinto formato) — caso
+// real, Dupla A llegó a tener 56 pendientes. Buscar un nombre puntual a
+// simple vista ahí es inviable, aunque el dato esté (reportado: "Lucas
+// Villavicencio no encuentra en Releva el caso de Carlos Daniel Cazal" —
+// SÍ estaba, como "caso ya cargado", pero perdido entre tantas tarjetas).
+// Filtro puramente visual (no re-consulta nada) — cada tarjeta ya lleva
+// su texto buscable en data-buscar.
+function filtrarKoboPendCards(valor){
+  const q = sinAcentos(valor||'').trim();
+  document.querySelectorAll('.kobo-pend-card').forEach(card => {
+    const buscar = card.getAttribute('data-buscar') || '';
+    card.style.display = (!q || buscar.includes(q)) ? '' : 'none';
+  });
 }
 
 // ── TRÁMITES DE DNI PENDIENTES (§10.1.23, 21/9/2026) ─────────────────────
