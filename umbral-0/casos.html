@@ -1254,6 +1254,10 @@ function esDniPlaceholderDup(dni){
   const s = String(dni||'').trim().toLowerCase();
   if(!s) return true;
   if(!/[a-z0-9]/i.test(s)) return true;
+  // 1/12/2026, encontrado auditando "DNIs únicos" del reporte GOPA: un
+  // operador tipeó un APELLIDO ("Carabajal") en el campo de DNI en vez de
+  // un número — sin ningún dígito, nunca puede ser un DNI real.
+  if(!/\d/.test(s)) return true;
   // Sumadas las frases de "no quiere dar/decir/compartir [el DNI]"
   // (reportado por la dupla G, 6/10/2026: Ángel Sandoval tiene
   // dni="No quiere darlo" en su ficha, y cada vez que se vuelve a cargar
