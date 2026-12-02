@@ -1941,6 +1941,12 @@ function esDniPlaceholderDup(dni){
   const s = String(dni||'').trim().toLowerCase();
   if(!s) return true;
   if(!/[a-z0-9]/i.test(s)) return true;
+  // 1/12/2026, encontrado auditando "DNIs únicos" del reporte GOPA: un
+  // operador tipeó un APELLIDO ("Carabajal") en el campo de DNI en vez de
+  // un número — sin ningún dígito, nunca puede ser un DNI real, pero
+  // pasaba los chequeos de arriba (tiene letras) y se contaba como un
+  // "DNI único" más, inflando el número.
+  if(!/\d/.test(s)) return true;
   if(/^(nn|s\/?d|ns\/?nc|no (sabe|contesta|responde)|sin datos?)$/.test(s.replace(/\s+/g,' '))) return true;
   // Mismo fix que casos.html (16/10/2026): un DNI "de relleno" con el
   // mismo dígito repetido (ej. "99999999") no es un DNI real.
@@ -3822,7 +3828,13 @@ async function calcularOutcomesKobo(desde, hasta){
     }
     const dni = p.persona && p.persona.dni;
     if(dni && !esDniPlaceholderDup(dni)){
-      const dniLimpio = String(dni).trim();
+      // 1/12/2026, encontrado auditando "DNIs únicos" del reporte GOPA:
+      // antes solo se hacía trim(), así que "35.792574" (con un punto,
+      // error de tipeo) contaba como un DNI DISTINTO de "35792574" aunque
+      // fuera la misma persona en otro envío — se saca cualquier
+      // caracter que no sea dígito antes de contar, para que las dos
+      // formas caigan en la misma clave.
+      const dniLimpio = String(dni).replace(/\D/g, '').trim();
       dnisUnicos.add(dniLimpio);
       if(!dnisPorDupla[codigoDupla]) dnisPorDupla[codigoDupla] = new Set();
       dnisPorDupla[codigoDupla].add(dniLimpio);
