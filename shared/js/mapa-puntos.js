@@ -140,9 +140,15 @@ const MARGEN_SUBZONA_METROS = 30;
 // cargadas, o `zonas` todavía es el esquema histórico sin `.subzonas`).
 function clasificarPuntoVsZonas(dupla, lat, lng, zonas){
   if(lat == null || lng == null || !zonas || !zonas.subzonas) return null;
+  // Mismo margen de 30m que las sub-zonas (1/12/2026, pedido de Agustina
+  // comparando una semana real donde B y F tuvieron orden de quedarse
+  // fijas en Esclavas): sin margen, un envío hecho literalmente parado en
+  // la puerta de la iglesia podía caer unos metros afuera del polígono
+  // dibujado a mano y contar como "fuera_corredor" en vez de "iglesia" —
+  // inconsistente con que las sub-zonas SÍ toleran el mismo error de GPS.
   const todasIglesias = Object.values(zonas.comedores || {}).flat();
   for(const igl of todasIglesias){
-    if(igl.poly && _anillosDe(igl.poly).some(an => _puntoDentroPoligono(lat, lng, an))) return 'iglesia';
+    if(igl.poly && _anillosDe(igl.poly).some(an => _dentroConMargen(lat, lng, an, MARGEN_SUBZONA_METROS))) return 'iglesia';
   }
   // poligono puede ser un string (una sola sub-zona propia, el caso de
   // siempre) o un array (18/10/2026: la Dupla J pasó a cubrir P1 oeste +
