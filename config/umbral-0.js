@@ -134,6 +134,14 @@ const TERMINO_INTERVENCION_LABELS = {
   // semana, con los otros 7 repartidos entre 'cis' y 'sas').
   cis: 'Derivación a CIS',
   sas: 'Derivación a SAS',
+  // 1/12/2026, mismo hallazgo que cis/sas pero en una auditoría más
+  // amplia contra TODO el histórico de KoBo (no solo una semana) —
+  // confirmado con Agustina que estos tres sí cuentan como derivación;
+  // "familiar" (1 sola vez en todo el histórico, sentido ambiguo) queda
+  // afuera a propósito.
+  pasajes: 'Pasaje / traslado en micro',
+  identidad: 'Trámite de identidad',
+  dni: 'Trámite de DNI',
   otro: 'Otro',
 };
 
@@ -164,6 +172,9 @@ const CODIGOS_DERIVACION_GOPA = [
   'policia',
   'cis',
   'sas',
+  'pasajes',
+  'identidad',
+  'dni',
 ];
 
 // Qué hizo el operador con el caso, confirmado ACÁ en la plataforma (no
