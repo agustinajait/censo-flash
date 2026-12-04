@@ -3704,8 +3704,15 @@ async function calcularOutcomesKobo(desde, hasta){
   const form = project && project.kobo && (project.kobo.forms||[])[0];
   if(!form) return null;
   const client = await SupabaseClient.getClient();
+  // SIN .eq('activo', true) (4/12/2026, pedido de Agustina: "la totalidad
+  // del proyecto" que dio gobierno en DNIs únicos — 437 — no cerraba con
+  // lo que calculábamos acá porque un integrante dado de baja ya no
+  // matcheaba ningún envío viejo de KoBo, y esos envíos/DNIs quedaban
+  // afuera del total entero, no solo mal atribuidos). Se trae a todos
+  // (activos e inactivos) y se desambigua más abajo, en el forEach que
+  // matchea cada envío contra `duplaPorNombreKobo`.
   const [{ data: integrantes, error: errI }, { data: duplasRows, error: errD }, koboRowsRaw] = await Promise.all([
-    client.from('integrantes').select('nombre, apellido, dni, dupla_id').eq('activo', true).neq('rol', 'chofer'),
+    client.from('integrantes').select('nombre, apellido, dni, dupla_id, activo').neq('rol', 'chofer'),
     client.from('duplas').select('id, codigo, turno'),
     fetchKoboProxyAll(project, form.id),
   ]);
@@ -3720,10 +3727,12 @@ async function calcularOutcomesKobo(desde, hasta){
   // Agustina: "quiero que en reporte se vea el mismo mapa" que ya tiene
   // el Dashboard con las zonas y los colores). `turno` viaja acá también
   // para poder desambiguar un operador que cubre más de un turno (ver
-  // duplaIdPorOperador()/§10.1.76 más arriba en este archivo).
+  // duplaIdPorOperador()/§10.1.76 más arriba en este archivo). `activo`
+  // viaja para la misma desambiguación de abajo (preferir el integrante
+  // activo cuando el nombre coincide con más de uno, ver nota ahí).
   const duplaPorNombreKobo = (integrantes||[])
     .filter(i => i.dupla_id)
-    .map(i => ({ dni: i.dni, nombre: `${i.nombre||''} ${i.apellido||''}`, codigo: codigoPorDuplaId[i.dupla_id] || null, turno: turnoPorDuplaId[i.dupla_id] }))
+    .map(i => ({ dni: i.dni, nombre: `${i.nombre||''} ${i.apellido||''}`, codigo: codigoPorDuplaId[i.dupla_id] || null, turno: turnoPorDuplaId[i.dupla_id], activo: i.activo !== false }))
     .filter(r => r.nombre.trim());
 
   const conteo = {}; // código de termino_intervencion_diaria -> cantidad
@@ -3779,7 +3788,19 @@ async function calcularOutcomesKobo(desde, hasta){
   const zonaPorDupla = {}; // código de dupla -> { en_zona, en_otra_subzona, fuera_corredor, iglesia }
   const zonasOperativas = project.zonasOperativas;
   koboRowsRaw.map(r => form.parseRow(r)).filter(Boolean).forEach(p => {
-    const matches = duplaPorNombreKobo.filter(r => operadorCoincideConIntegrante(r, p));
+    let matches = duplaPorNombreKobo.filter(r => operadorCoincideConIntegrante(r, p));
+    // Si el nombre matchea a más de un integrante (un activo hoy y un
+    // ex-integrante de baja con el mismo nombre en otra dupla, caso real
+    // "Marina Zabala": de baja en Dupla C, activa en Dupla G — mismo bug
+    // que el 16/11/2026 motivó el .eq('activo', true) que se sacó arriba),
+    // se prioriza al activo. Si NINGUNO de los que matchean está activo
+    // (el operador ya no está en el equipo y nadie activo comparte su
+    // nombre), se lo deja igual — así el envío viejo sigue contando para
+    // el total del proyecto en vez de perderse.
+    if(matches.length > 1){
+      const activos = matches.filter(r => r.activo);
+      if(activos.length) matches = activos;
+    }
     let match = matches.length === 1 ? matches[0] : null;
     if(matches.length > 1){
       const porHorario = matches.filter(r => horaEnTurno(p.hora, r.turno));
