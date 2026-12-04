@@ -1226,7 +1226,17 @@ async function entrarAlApp(){
   revisarDuplicadosCasos(); // no se espera, mismo motivo
   cargarDniPendientesCount(); // no se espera, mismo motivo — solo actualiza el contador del botón
   cargarSinIdentificarCount(); // no se espera, mismo motivo
-  Casos.volverABuscar();
+  // Deep-link "?ficha=<personaId>" (4/12/2026, pedido de Agustina: desde
+  // el listado de "DNIs únicos" del reporte en admin-duplas.html, poder
+  // "hacer click y que me lleve a su caso"). Si el id no existe o no es
+  // visible para esta cuenta (RLS), abrirFicha() ya muestra su propio
+  // alert — cae en la vista de búsqueda normal igual.
+  const idFicha = new URLSearchParams(location.search).get('ficha');
+  if(idFicha){
+    Casos.abrirFicha(idFicha);
+  }else{
+    Casos.volverABuscar();
+  }
 }
 
 // ── POSIBLES DUPLICADOS (sept/2026) ──────────────────────────────────────
