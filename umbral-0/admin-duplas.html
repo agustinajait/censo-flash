@@ -3542,6 +3542,19 @@ async function generarReporte(){
 
     const reporte = await calcularReporte({ client, desde, hasta, personas, intervenciones, seguimientosIds, derivaciones, personaPorId });
     reporte.koboOutcomes = koboOutcomes;
+    // Cruza cada DNI único de KoBo contra el caso de Releva correspondiente
+    // (si existe), para el link "Ver caso →" del listado (4/12/2026, pedido
+    // de Agustina — ver mostrarListadoDnisUnicos() más abajo). Puede no
+    // haber caso todavía (DNI visto en KoBo pero sin confirmar como caso),
+    // en cuyo caso esa fila del listado queda sin link.
+    if(koboOutcomes && koboOutcomes.detalleDnis){
+      const personaIdPorDni = {};
+      personas.forEach(p => {
+        const d = String(p.dni||'').replace(/\D/g, '').trim();
+        if(d && !personaIdPorDni[d]) personaIdPorDni[d] = p.id;
+      });
+      koboOutcomes.detalleDnis.forEach(d => { d.personaId = personaIdPorDni[d.dni] || null; });
+    }
     // Entrevistas en profundidad completas según el checklist de GOPA, no
     // solo lo que tildó la dupla en KoBo — ver calcularEntrevistasCompletasChecklist().
     const entrevistasCompletas = koboOutcomes
@@ -3754,6 +3767,16 @@ async function calcularOutcomesKobo(desde, hasta){
   // "Entrevista lograda" = aceptaEntrevistaProlongada o tieneEntrevista en
   // 'si' (ver nota en parseUmbral0(), config/umbral-0.js).
   const dnisUnicos = new Set();
+  // dniLimpio -> { dni, nombre, tieneEntrevista } (4/12/2026, pedido de
+  // Agustina: "quiero ver el listado de las personas con dnis únicos... y
+  // poder hacer click y que me lleve a su caso" — mismo criterio que
+  // `dnisUnicos` de arriba, pero guardando el detalle por persona en vez
+  // de solo contar, para armar el listado del modal (ver
+  // mostrarListadoDnisUnicos() más abajo). El nombre es el de KoBo (puede
+  // no ser el mismo que el de Releva si se corrigió después); el cruce a
+  // personaId para el link "Ver caso" se hace afuera, donde ya se trae
+  // `personas` (ver cargarReporte()).
+  const dnisUnicosInfo = new Map();
   let entrevistasLogradas = 0;
   // DNIs únicos y entrevistas logradas, PERO desglosadas por dupla
   // (13/11/2026, pedido de Agustina: "falta... el promedio diario por
@@ -3859,6 +3882,12 @@ async function calcularOutcomesKobo(desde, hasta){
       dnisUnicos.add(dniLimpio);
       if(!dnisPorDupla[codigoDupla]) dnisPorDupla[codigoDupla] = new Set();
       dnisPorDupla[codigoDupla].add(dniLimpio);
+      const nombreEnvio = `${(p.persona.nombre||'').trim()} ${(p.persona.apellido||'').trim()}`.trim();
+      const tieneEntrevistaEnvio = !!(p.persona.aceptaEntrevistaProlongada || p.persona.tieneEntrevista);
+      const info = dnisUnicosInfo.get(dniLimpio) || { dni: dniLimpio, nombre: '', tieneEntrevista: false };
+      if(!info.nombre && nombreEnvio) info.nombre = nombreEnvio;
+      if(tieneEntrevistaEnvio) info.tieneEntrevista = true;
+      dnisUnicosInfo.set(dniLimpio, info);
     }
     if(p.persona && (p.persona.aceptaEntrevistaProlongada || p.persona.tieneEntrevista)){
       entrevistasLogradas++;
@@ -3870,7 +3899,7 @@ async function calcularOutcomesKobo(desde, hasta){
   return {
     totalEnvios, conteo, puntos, dnisUnicos: dnisUnicos.size, entrevistasLogradas, dnisUnicosPorDupla, entrevistasPorDupla, envioPorDni,
     totalEnviosPorDupla, primerosContactos, primerosContactosConDerivacion, primerosContactosPorDupla, primerosContactosConDerivacionPorDupla,
-    zonaConteo, zonaPorDupla,
+    zonaConteo, zonaPorDupla, detalleDnis: [...dnisUnicosInfo.values()],
   };
 }
 
@@ -4517,6 +4546,41 @@ function mostrarListadoEntrevistasCompletas(){
   document.getElementById('modal-box').style.maxWidth = '620px';
 }
 
+// Listado de personas detrás del KPI "DNIs únicos" — pedido de Agustina
+// (4/12/2026): "quiero ver el listado de las personas con dnis unicos con
+// sus dnis y entrevistas en profundidad... quiero poder hacer click y que
+// me lleve a su caso". Usa `detalleDnis` que arma calcularOutcomesKobo()
+// (nombre/entrevista por DNI) con el personaId ya cruzado contra Releva
+// en cargarReporte() — ver ahí. Abre casos.html con `?ficha=<id>`
+// (deep-link agregado en casos.html, 4/12/2026) en una pestaña nueva, para
+// no perder el reporte abierto acá.
+function mostrarListadoDnisUnicos(){
+  const r = _ultimoReporteGopa;
+  const detalle = (r && r.koboOutcomes && r.koboOutcomes.detalleDnis) || [];
+  const ordenado = [...detalle].sort((a,b) => (a.nombre||'').localeCompare(b.nombre||'', 'es'));
+  const filas = ordenado.length
+    ? ordenado.map(d => `<tr>
+        <td>${esc(d.nombre || 'Sin nombre en KoBo')}</td>
+        <td class="num">${esc(d.dni)}</td>
+        <td style="text-align:center;">${d.tieneEntrevista ? '✅' : '—'}</td>
+        <td style="text-align:right;">${d.personaId
+          ? `<a href="casos.html?ficha=${escAttr(d.personaId)}" target="_blank" rel="noopener" style="color:var(--green,#16a34a);font-weight:600;text-decoration:none;">Ver caso →</a>`
+          : '<span style="color:#94a3b8;" title="Esta persona está en KoBo pero todavía no tiene un caso confirmado en Releva">Sin caso aún</span>'}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="4" style="text-align:center;color:#94a3b8;">Sin DNIs únicos en el período.</td></tr>';
+  openModal(`🪪 DNIs únicos — ${ordenado.length}`, `
+    <div class="modal-sub">Personas distintas con DNI real contactadas en el período, según KoBo. "Entrevista" marca si alguno de sus envíos quedó con la entrevista en profundidad aceptada/lograda. "Ver caso" abre su ficha en Casos, en una pestaña nueva — si todavía no tiene un caso confirmado en Releva, no hay link.</div>
+    <div style="max-height:60vh;overflow-y:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:0.85rem;">
+        <thead><tr style="position:sticky;top:0;background:white;"><th style="text-align:left;padding:6px 4px;border-bottom:1.5px solid #e2e8f0;">Persona</th><th style="text-align:left;padding:6px 4px;border-bottom:1.5px solid #e2e8f0;">DNI</th><th style="text-align:center;padding:6px 4px;border-bottom:1.5px solid #e2e8f0;">Entrevista</th><th style="text-align:right;padding:6px 4px;border-bottom:1.5px solid #e2e8f0;"></th></tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+    <div class="modal-foot"><button type="button" class="btn btn-outline" onclick="closeModal()">Cerrar</button></div>
+  `);
+  document.getElementById('modal-box').style.maxWidth = '680px';
+}
+
 function renderReporte(cont, r){
   _ultimoReporteGopa = r;
   cont.innerHTML = `
@@ -4526,7 +4590,7 @@ function renderReporte(cont, r){
       ${!r.metasGopa ? '<div class="empty-msg">No se pudo calcular (sin datos de KoBo para el período).</div>' : `
       <div class="kpi-grid">
         <div class="kpi"><div class="num">${r.metasGopa.intervenciones.actual}<span style="font-size:0.5em;color:#94a3b8;"> / ${r.metasGopa.intervenciones.meta}</span></div><div class="lbl">Intervenciones${r.metasGopa.intervenciones.pct!=null?` (${r.metasGopa.intervenciones.pct}%)`:''}<br><span style="font-weight:400;font-size:0.76rem;color:#94a3b8;">Volumen de formularios de KoBo enviados, no de casos distintos — un mismo caso visitado varias veces en el período suma una intervención por visita.</span><br><span style="font-weight:400;font-size:0.76rem;color:#94a3b8;">Meta GOPA: 5 por dupla por día (${5*r.metasGopa.duplasActivas*5}/semana de 5 días con ${r.metasGopa.duplasActivas} duplas)</span></div></div>
-        <div class="kpi"><div class="num">${r.metasGopa.dnis.actual}<span style="font-size:0.5em;color:#94a3b8;"> / ${r.metasGopa.dnis.meta}</span></div><div class="lbl">DNIs únicos${r.metasGopa.dnis.pct!=null?` (${r.metasGopa.dnis.pct}%)`:''}<br><span style="font-weight:400;font-size:0.76rem;color:#94a3b8;">Cantidad de personas distintas con DNI real contactadas en el período — a diferencia de "Intervenciones", cada persona cuenta una sola vez aunque la hayan visitado varias veces.</span><br><span style="font-weight:400;font-size:0.76rem;color:#94a3b8;">Meta GOPA: 2 por dupla por día (${2*r.metasGopa.duplasActivas*5}/semana de 5 días con ${r.metasGopa.duplasActivas} duplas)</span></div></div>
+        <div class="kpi" style="cursor:pointer;" title="Ver el listado de personas" onclick="mostrarListadoDnisUnicos()"><div class="num">${r.metasGopa.dnis.actual}<span style="font-size:0.5em;color:#94a3b8;"> / ${r.metasGopa.dnis.meta}</span></div><div class="lbl">DNIs únicos${r.metasGopa.dnis.pct!=null?` (${r.metasGopa.dnis.pct}%)`:''}<br><span style="font-weight:400;font-size:0.76rem;color:#94a3b8;">Cantidad de personas distintas con DNI real contactadas en el período — a diferencia de "Intervenciones", cada persona cuenta una sola vez aunque la hayan visitado varias veces.</span><br><span style="font-weight:400;font-size:0.76rem;color:#94a3b8;">Meta GOPA: 2 por dupla por día (${2*r.metasGopa.duplasActivas*5}/semana de 5 días con ${r.metasGopa.duplasActivas} duplas)</span><br><span style="font-weight:600;font-size:0.76rem;color:var(--green,#16a34a);">Ver listado →</span></div></div>
         <div class="kpi" style="cursor:pointer;" title="Ver el listado de personas" onclick="mostrarListadoEntrevistasCompletas()"><div class="num">${r.metasGopa.entrevistasCompletas.actual}<span style="font-size:0.5em;color:#94a3b8;"> / ${r.metasGopa.entrevistasCompletas.meta}</span></div><div class="lbl">Entrevistas completas (checklist)${r.metasGopa.entrevistasCompletas.pct!=null?` (${r.metasGopa.entrevistasCompletas.pct}%)`:''}<br><span style="font-weight:400;font-size:0.76rem;color:#94a3b8;">Meta GOPA: 5 por dupla por semana (${5*r.metasGopa.duplasActivas}/semana con ${r.metasGopa.duplasActivas} duplas)</span><br><span style="font-weight:600;font-size:0.76rem;color:var(--green,#16a34a);">Ver listado →</span></div></div>
         <div class="kpi"><div class="num">${r.metasGopa.enZona ? r.metasGopa.enZona.pctReal+'%' : '—'}</div><div class="lbl">En zona${r.metasGopa.enZona ? ` — ${r.metasGopa.enZona.actual}/${r.metasGopa.enZona.total}` : ' — sin ubicación o sin zonas vigentes para clasificar'}<br><span style="font-weight:400;font-size:0.76rem;color:#94a3b8;">Meta GOPA: 85%</span></div></div>
         <div class="kpi"><div class="num">${r.metasGopa.derivacionesPrimerContacto ? r.metasGopa.derivacionesPrimerContacto.pctReal+'%' : '—'}</div><div class="lbl">Derivaciones de primeros contactos${r.metasGopa.derivacionesPrimerContacto ? ` — ${r.metasGopa.derivacionesPrimerContacto.actual}/${r.metasGopa.derivacionesPrimerContacto.total}` : ' — sin primeros contactos en el período'}<br><span style="font-weight:400;font-size:0.76rem;color:#94a3b8;">Meta GOPA: 30%</span></div></div>
