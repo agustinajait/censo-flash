@@ -243,6 +243,19 @@
   .footer-nav { display:flex; justify-content:center; gap:16px; margin-top:26px; flex-wrap:wrap; }
   .footer-nav a { font-size:0.78rem; color:#94a3b8; text-decoration:none; }
   .footer-nav a:hover { color:var(--blue); }
+
+  /* Imprimir ficha / "Imprimir / PDF" (4/12/2026, pedido de Agustina: poder
+     imprimir el perfil de un caso en PDF directo desde Releva). No se genera
+     un PDF del lado del servidor — se usa el diálogo de impresión del
+     navegador (window.print(), botón en _renderFichaHeader más arriba),
+     que ya ofrece "Guardar como PDF" en Chrome/Edge. Acá solo se oculta
+     todo lo que no tiene sentido en el papel (nav, botones de acción,
+     modales) y se deja ver nada más que la ficha. */
+  @media print {
+    .topbar, .footer-nav, .no-imprimir, #modal-overlay { display:none !important; }
+    body { background:white; }
+    .ficha-header { border:none; box-shadow:none; padding:0; }
+  }
 </style>
 </head>
 <body>
@@ -478,7 +491,7 @@
 
     <!-- VISTA: FICHA -->
     <div id="view-ficha" style="display:none;">
-      <button class="btn btn-outline btn-sm" style="margin-bottom:14px;" onclick="Casos.volverABuscar()">← Volver a la búsqueda</button>
+      <button class="btn btn-outline btn-sm no-imprimir" style="margin-bottom:14px;" onclick="Casos.volverABuscar()">← Volver a la búsqueda</button>
 
       <div class="ficha-header">
         <div class="ficha-foto" id="ficha-foto">👤</div>
@@ -487,13 +500,14 @@
           <div class="ficha-meta" id="ficha-meta"></div>
           <div class="ficha-badges" id="ficha-badges"></div>
         </div>
-        <div style="display:flex;flex-direction:column;gap:6px;">
+        <div class="no-imprimir" style="display:flex;flex-direction:column;gap:6px;">
           <button class="btn btn-outline btn-sm" onclick="Casos.abrirModalEditarPersona()">✏️ Editar</button>
+          <button class="btn btn-outline btn-sm" onclick="window.print()">🖨️ Imprimir / PDF</button>
           <button class="btn btn-red btn-sm" id="btn-eliminar-caso" style="display:none;" onclick="Casos.abrirModalEliminarCaso()">🗑️ Eliminar caso</button>
         </div>
       </div>
 
-      <div class="accion-row">
+      <div class="accion-row no-imprimir">
         <button class="btn btn-blue" onclick="Casos.abrirModalIntervencion()">➕ Registrar intervención</button>
         <button class="btn btn-amber" onclick="Casos.abrirModalDerivacion()">📨 Pedir derivación</button>
         <button class="btn btn-green" onclick="Casos.abrirModalSeguimiento()">📝 Agregar seguimiento</button>
