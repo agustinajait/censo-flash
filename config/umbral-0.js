@@ -543,10 +543,6 @@ window.PROJECT_CONFIG_UMBRAL_0 = {
   whatsappLink: '',   // TODO: link https://wa.me/...
   horario: { dias:'A definir', franja:'A definir' },
 
-  // Herramienta externa donde los operadores generan las "cartas de soflex"
-  // (no se replica el formulario acá, solo se linkea). Ver DISENO-CASOS.md §4.
-  cartasSoflexLink: '', // TODO: URL de la herramienta externa
-
   // Formulario de KoBo — de carácter OBLIGATORIO (así lo define GOPA en el
   // documento de rendición semanal): cada dupla lo completa cada vez que
   // contacta a una persona en el recorrido, sea o no la primera vez. Es el

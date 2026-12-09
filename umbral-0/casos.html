@@ -511,7 +511,6 @@
         <button class="btn btn-blue" onclick="Casos.abrirModalIntervencion()">➕ Registrar intervención</button>
         <button class="btn btn-amber" onclick="Casos.abrirModalDerivacion()">📨 Pedir derivación</button>
         <button class="btn btn-green" onclick="Casos.abrirModalSeguimiento()">📝 Agregar seguimiento</button>
-        <button class="btn btn-outline" id="btn-soflex" onclick="Casos.abrirCartaSoflex()">📄 Generar carta de soflex</button>
         <button class="btn btn-outline" onclick="Casos.abrirModalAsociarKobo()">🔗 Asociar envío de KoBo</button>
         <button class="btn btn-red" onclick="Casos.abrirModalAvisoCoordinacion()">🚨 Avisar a coordinación</button>
       </div>
@@ -5844,10 +5843,6 @@ const Casos = {
       }).catch(()=>{});
     }
 
-    const soflexBtn = document.getElementById('btn-soflex');
-    soflexBtn.disabled = !(window.PROJECT_CONFIG.cartasSoflexLink);
-    soflexBtn.title = window.PROJECT_CONFIG.cartasSoflexLink ? '' : 'Falta configurar el link de cartas de soflex (config/umbral-0.js)';
-
     // Eliminar caso: solo admin (coincide con la política de RLS —
     // ni coordinación puede borrar, ver schema-ajustes.sql).
     document.getElementById('btn-eliminar-caso').style.display = miPerfil.rol === 'admin' ? 'inline-flex' : 'none';
@@ -5919,12 +5914,6 @@ const Casos = {
     box.innerHTML = bloques
       ? `<div class="section-label">Legajo</div><div class="legajo-card">${bloques}</div>`
       : `<div class="section-label">Legajo</div><div class="legajo-card"><div class="legajo-seccion" style="color:#94a3b8;font-size:0.86rem;">Todavía no hay más datos cargados — completalos desde "✏️ Editar".</div></div>`;
-  },
-
-  abrirCartaSoflex(){
-    const link = window.PROJECT_CONFIG.cartasSoflexLink;
-    if(!link) return;
-    window.open(link, '_blank');
   },
 
   // ── AVISOS RÁPIDOS A COORDINACIÓN ────────────────────────────────────
