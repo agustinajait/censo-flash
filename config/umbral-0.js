@@ -419,11 +419,18 @@ function parseUmbral0(row){
       apellido: campoSufijo(row, 'persona_apellido') || campoSufijo(row, 'apellido_segui'),
       // `documento_numero` no siempre es DNI — el formulario tiene un
       // selector de tipo de documento separado (confirmado contra datos
-      // reales: 'tipo_doc' puede no ser 'dni', ej. pasaporte). Solo se
-      // toma como DNI cuando el tipo elegido efectivamente es DNI, para
-      // no matchear "casos ya cargados" contra un número que en realidad
-      // es de otro documento.
-      dni: (campoSufijo(row, 'tipo_doc') === 'dni' ? campoSufijo(row, 'documento_numero') : null) || campoSufijo(row, 'dni_segui'),
+      // reales: 'tipo_doc' puede no ser 'dni', ej. pasaporte). Cuando no
+      // es DNI, KoBo guarda el número en una pregunta DISTINTA
+      // ('documento_numero_otro'), no en 'documento_numero' — antes acá
+      // se descartaba directamente (dni: null), así que cualquier
+      // persona con cédula extranjera/pasaporte/etc. entraba a Releva sin
+      // ningún documento cargado (bug real, 10/12/2026, reportado por
+      // Agustina: José Alberto Ferreira, cédula de identidad extranjera,
+      // quedó sin documento en su ficha). Se usa igual como `dni` del
+      // caso — el campo funciona acá como "documento de la persona" en
+      // general, no exclusivamente DNI argentino (ver itemsChecklistKobo
+      // en casos.html: el ítem del checklist ya es "DNI (o alias)").
+      dni: (campoSufijo(row, 'tipo_doc') === 'dni' ? campoSufijo(row, 'documento_numero') : campoSufijo(row, 'documento_numero_otro')) || campoSufijo(row, 'dni_segui'),
       alias: campoSufijo(row, 'nombre_autopercibido_alias') || campoSufijo(row, 'nivel1_alias') || campoSufijo(row, 'alias_segui'),
       edad: campoSufijo(row, 'nivel1_edad_aproximada'),
       // Fecha de nacimiento REAL (no aproximada) — solo existe cuando se
