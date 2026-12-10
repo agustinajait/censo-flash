@@ -5791,9 +5791,13 @@ const Casos = {
   },
 
   esSeguimiento(){
-    // Derivado de intervenciones (no una columna nueva): más de un contacto
-    // registrado = vínculo sostenido. Ver DISENO-CASOS.md §4.
-    return intervencionesActuales.length > 1;
+    // Derivado de intervenciones Y seguimientos (no una columna nueva): más
+    // de un contacto registrado = vínculo sostenido, sin importar en cuál de
+    // los dos quedó cargado (10/12/2026, bug reportado por Agustina: un
+    // caso con varios "Agregar seguimiento" pero una sola intervención no
+    // podía pedir Casa Vincular/ASA, porque acá solo se contaban
+    // intervenciones). Ver DISENO-CASOS.md §4.
+    return (intervencionesActuales.length + seguimientosActuales.length) > 1;
   },
 
   // Excepción a soloSeguimiento para Casa Vincular/ASA (§10.1.19): el mismo
