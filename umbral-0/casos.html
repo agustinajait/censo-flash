@@ -2794,6 +2794,7 @@ function koboSubmissionId(p){
 }
 
 let koboPendientesActuales = [];
+let koboYaCargadoOtraDuplaActuales = []; // ver cargarKoboPendientes() — casos que matchean el roster propio pero ya son de otra dupla (personas_dni_index)
 let asociarKoboCandidatosActuales = []; // ver Casos.abrirModalAsociarKobo()
 let koboOperadoresNoMatcheadosActuales = []; // ver cargarKoboPendientes() — diagnóstico de nombres que no matchean
 let koboValidadoSinIntervencionActuales = []; // ver cargarKoboPendientes() — validado pero sin intervención/seguimiento registrado
@@ -2902,7 +2903,7 @@ async function cargarKoboPendientes(){
     // Marina Zabala (hoy en Dupla G) tenía una fila vieja e inactiva en
     // Dupla C desde septiembre — sus envíos de KoBo reales (de Dupla G)
     // aparecían como "pendientes de confirmar" también en Dupla C.
-    const [{ data: integrantes }, { data: personasPropias }, { data: validacionesPropias }, koboParseadas, jornadaHoyHeader] = await Promise.all([
+    const [{ data: integrantes }, { data: personasPropias }, { data: validacionesPropias }, koboParseadas, jornadaHoyHeader, { data: indicePersonas }] = await Promise.all([
       client.from('integrantes').select('nombre,apellido,dni').eq('dupla_id', miPerfil.dupla_id).eq('activo', true),
       client.from('personas').select('id,nombre,apellido,dni,sin_identificar').eq('dupla_id', miPerfil.dupla_id),
       // persona_id (antes no se pedía) hace falta para el aviso nuevo de
@@ -2911,7 +2912,24 @@ async function cargarKoboPendientes(){
       client.from('kobo_validaciones').select('kobo_submission_id, persona_id, created_at').eq('dupla_id', miPerfil.dupla_id),
       obtenerKoboRowsParseadas(project, form),
       client.from('jornadas').select('id').eq('dupla_id', miPerfil.dupla_id).eq('fecha', hoyStr()).maybeSingle(),
+      // personas_dni_index bypassea RLS a propósito (mismo mecanismo que ya
+      // usa el aviso de "DNI duplicado" al dar de alta, ver guardarPersona()
+      // más abajo) — acá para un problema DISTINTO (10/12/2026, reportado
+      // por Agustina/Mia Cubero: "estos casos son de Plaza Lavalle, no son
+      // de la dupla D"). Causa real: un integrante compartido entre varias
+      // duplas (Mia Cubero está en A/B/C/D) hace que CUALQUIER envío suyo
+      // matchee el roster de las 4, así que un seguimiento de un caso que
+      // ya es (por ejemplo) de la Dupla C aparecía acá como si fuera una
+      // alta nueva sin dueño, porque `dnisExistentes` de abajo solo mira
+      // los casos de ESTA dupla. Con el índice completo se puede avisar
+      // "ya existe en la Dupla C" en vez de ofrecer cargarlo de nuevo.
+      client.from('personas_dni_index').select('dni, dupla_codigo'),
     ]);
+    const duplaDueñaPorDni = new Map();
+    (indicePersonas||[]).forEach(r => {
+      const d = String(r.dni||'').trim();
+      if(d && !duplaDueñaPorDni.has(d)) duplaDueñaPorDni.set(d, r.dupla_codigo || '—');
+    });
 
     // Gente de OTRA dupla que hoy quedó marcada presente acá como
     // "reemplazo" (30/11/2026, pedido de Agustina: "que de ahora en más
@@ -3048,6 +3066,9 @@ async function cargarKoboPendientes(){
     // existente, para avisar con un link directo a la ficha en vez de
     // duplicar el alta.
     const existentesSinValidar = new Map();
+    // DNI -> envío más reciente que matchea el roster de esta dupla pero ya
+    // es un caso de otra (ver nota de personas_dni_index arriba).
+    const yaCargadoOtraDupla = new Map();
     // Diagnóstico (1/10/2026, pedido de Agustina: "no aparecen pendientes...
     // entré con el usuario de la E y no hay nada", pero la dupla decía
     // haber cargado casos en KoBo ese mismo día) — si el nombre de un
@@ -3100,6 +3121,14 @@ async function cargarKoboPendientes(){
           }
           return;
         }
+        // Ya es un caso de OTRA dupla (ver nota de personas_dni_index más
+        // arriba) — no se ofrece como alta nueva, solo se avisa de qué
+        // dupla es, para que esta no intente cargarlo de nuevo.
+        if(duplaDueñaPorDni.has(dni)){
+          const previoOtra = yaCargadoOtraDupla.get(dni);
+          if(!previoOtra || (p.fecha||'') > (previoOtra.fecha||'')) yaCargadoOtraDupla.set(dni, { ...p, duplaDueña: duplaDueñaPorDni.get(dni) });
+          return;
+        }
         const previo = porDni.get(dni);
         if(!previo || (p.fecha||'') > (previo.fecha||'')) porDni.set(dni, p);
         return;
@@ -3141,6 +3170,8 @@ async function cargarKoboPendientes(){
     koboSinIdentificarActuales = [...sinIdentificar.values()].sort((a,b) => (b.fecha||'').localeCompare(a.fecha||''));
     koboExistentesSinValidarActuales = [...existentesSinValidar.values()]
       .sort((a,b) => (b.envio.fecha||'').localeCompare(a.envio.fecha||''));
+    koboYaCargadoOtraDuplaActuales = [...yaCargadoOtraDupla.values()]
+      .sort((a,b) => (b.fecha||'').localeCompare(a.fecha||''));
     mostrarKoboPendientes();
     renderAccionesPendientes();
   }catch(e){
@@ -3431,8 +3462,9 @@ function mostrarKoboPendientes(){
   const haySinIdentificar = koboSinIdentificarActuales.length > 0;
   const hayExistentesSinValidar = koboExistentesSinValidarActuales.length > 0;
   const hayValidadoSinIntervencion = koboValidadoSinIntervencionActuales.length > 0;
+  const hayOtraDupla = koboYaCargadoOtraDuplaActuales.length > 0;
   const totalParaConfirmar = koboPendientesActuales.length + koboPosiblesContinuacionesActuales.length + koboSinIdentificarActuales.length + koboExistentesSinValidarActuales.length;
-  if(!hayAltas && !hayContinuaciones && !haySinIdentificar && !hayExistentesSinValidar && !hayValidadoSinIntervencion){
+  if(!hayAltas && !hayContinuaciones && !haySinIdentificar && !hayExistentesSinValidar && !hayValidadoSinIntervencion && !hayOtraDupla){
     box.style.display = 'none';
     return;
   }
@@ -3453,12 +3485,12 @@ function mostrarKoboPendientes(){
         `).join('')}
       </div>
     ` : ''}
-    ${totalParaConfirmar ? `
+    ${(totalParaConfirmar || hayOtraDupla) ? `
       <div class="kobo-pend">
         <details class="form-section">
-        <summary>📥 ${totalParaConfirmar} caso${totalParaConfirmar===1?'':'s'} de KoBo para confirmar</summary>
-        ${totalParaConfirmar > 5 ? `
-        <input type="text" class="input-buscar-kobo-pend" placeholder="🔎 Buscar por nombre o DNI entre los ${totalParaConfirmar} casos…" oninput="filtrarKoboPendCards(this.value)" style="width:100%;margin-bottom:8px;">
+        <summary>📥 ${totalParaConfirmar} caso${totalParaConfirmar===1?'':'s'} de KoBo para confirmar${hayOtraDupla ? ` <span style="font-weight:400;color:#94a3b8;">(+${koboYaCargadoOtraDuplaActuales.length} ya cargado${koboYaCargadoOtraDuplaActuales.length===1?'':'s'} en otra dupla)</span>` : ''}</summary>
+        ${(totalParaConfirmar + koboYaCargadoOtraDuplaActuales.length) > 5 ? `
+        <input type="text" class="input-buscar-kobo-pend" placeholder="🔎 Buscar por nombre o DNI entre los ${totalParaConfirmar + koboYaCargadoOtraDuplaActuales.length} casos…" oninput="filtrarKoboPendCards(this.value)" style="width:100%;margin-bottom:8px;">
         ` : ''}
         ${hayAltas ? koboPendientesActuales.map((p, idx) => `
           <div class="kobo-pend-card" data-buscar="${esc(sinAcentos(`${p.persona.nombre||''} ${p.persona.apellido||''} ${p.persona.dni||''}`))}">
@@ -3532,6 +3564,14 @@ function mostrarKoboPendientes(){
             </div>
             <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); completarDatosFaltantesDesdeKobo(${ei})">📋 Completar ficha con este envío</button>
             <button class="btn btn-green btn-sm" onclick="event.stopPropagation(); Casos.abrirFicha('${e.persona.id}')">✅ Revisar y validar →</button>
+          </div>
+        `).join('') : ''}
+        ${hayOtraDupla ? koboYaCargadoOtraDuplaActuales.map(p => `
+          <div class="kobo-pend-card" style="opacity:0.7;" data-buscar="${esc(sinAcentos(`${p.persona.nombre||''} ${p.persona.apellido||''} ${p.persona.dni||''}`))}">
+            <div class="kobo-pend-txt">
+              <strong>${esc(`${p.persona.nombre||''} ${p.persona.apellido||''}`.trim() || '(sin nombre en KoBo)')}</strong> · DNI ${esc(p.persona.dni)}
+              <div class="meta">Ya es un caso de la <strong>Dupla ${esc(p.duplaDueña)}</strong> — no hace falta cargarlo acá de nuevo · ${esc(p.tipo||'Intervención')} · ${p.fecha ? new Date(p.fecha).toLocaleDateString('es-AR') : ''} · cargado por ${esc(p.operador||'—')}</div>
+            </div>
           </div>
         `).join('') : ''}
         </details>
