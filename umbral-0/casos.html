@@ -3008,13 +3008,40 @@ async function cargarKoboPendientes(){
       (intervD||[]).forEach(i => personasConIntervencion.add(i.persona_id));
       (seguD||[]).forEach(s => personasConSeguimiento.add(s.persona_id));
     }
+    // Caso de OTRA dupla al que tengo acceso compartido (ver
+    // personas_compartido/tengo_acceso_compartido en el schema): yo pude
+    // haber validado un envío de KoBo contra un caso que no es mío sin
+    // que deje de estar "sin intervención registrada". Bug real
+    // (reportado por dupla E, caso de Matías Quiroz —dueño real: dupla
+    // A—, 15/12/2026): esta alerta buscaba la persona SOLO en
+    // personasPropias (dupla_id = la mía) y, si no la encontraba,
+    // descartaba el aviso en silencio — con lo cual ni mi dupla ni la
+    // dueña del caso veían jamás que faltaba registrar esa visita.
+    // personas_listado_publico ya bypasea el RLS por-dupla a propósito
+    // (mismo patrón que personas_dni_index) así que sirve para rellenar
+    // estos pocos casos ajenos sin pedir de nuevo todo el padrón.
+    const idsAjenosValidados = [...new Set((validacionesPropias||[])
+      .map(v => v.persona_id)
+      .filter(id => id && !personaPorIdPropia.has(id)))];
+    let personasAjenasPorId = new Map();
+    if(idsAjenosValidados.length){
+      const { data: ajenas } = await client.from('personas_listado_publico')
+        .select('id,nombre,apellido,dni,dupla_codigo,historial')
+        .in('id', idsAjenosValidados);
+      (ajenas||[]).forEach(p => personasAjenasPorId.set(p.id, p));
+    }
     koboValidadoSinIntervencionActuales = (validacionesPropias||[])
       .filter(v => v.persona_id && v.created_at)
       .map(v => {
         const persona = personaPorIdPropia.get(v.persona_id);
-        if(!persona) return null;
-        if(personasConIntervencion.has(v.persona_id) || personasConSeguimiento.has(v.persona_id)) return null; // ya tiene algo registrado
-        return { persona, fecha: v.created_at };
+        if(persona){
+          if(personasConIntervencion.has(v.persona_id) || personasConSeguimiento.has(v.persona_id)) return null; // ya tiene algo registrado
+          return { persona, fecha: v.created_at };
+        }
+        const ajena = personasAjenasPorId.get(v.persona_id);
+        if(!ajena) return null; // no existe, está oculta, o ya no tengo acceso compartido
+        if((ajena.historial||[]).length) return null; // ya tiene algo registrado
+        return { persona: ajena, fecha: v.created_at, duplaAjena: ajena.dupla_codigo };
       })
       .filter(Boolean)
       .sort((a,b) => (b.fecha||'').localeCompare(a.fecha||''))
@@ -3478,7 +3505,7 @@ function mostrarKoboPendientes(){
           <div class="kobo-pend-card kobo-pend-urgente" style="cursor:pointer;" onclick="Casos.abrirFicha('${v.persona.id}')">
             <div class="kobo-pend-txt">
               <strong>${esc(nombreDisplay(v.persona))}</strong>
-              <div class="meta">Validado el ${v.fecha ? new Date(v.fecha).toLocaleDateString('es-AR') : ''} — falta registrar la intervención</div>
+              <div class="meta">Validado el ${v.fecha ? new Date(v.fecha).toLocaleDateString('es-AR') : ''} — falta registrar la intervención${v.duplaAjena ? ` · caso de la Dupla ${esc(v.duplaAjena)}` : ''}</div>
             </div>
             <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); Casos.abrirFicha('${v.persona.id}')">Ver caso →</button>
           </div>
