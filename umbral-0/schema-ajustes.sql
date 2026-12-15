@@ -1769,3 +1769,28 @@ grant select on public.kobo_validaciones_publico to anon;
 
 revoke insert, update, delete, truncate, references, trigger
   on public.kobo_validaciones_publico from anon, authenticated;
+
+-- ============================================================================
+-- 15/12/2026 — Cierre de lectura abierta a `anon` (seguridad)
+-- Antes: personas_listado_publico (nombre, DNI, teléfono, salud, medicación,
+-- consumo), kobo_validaciones_publico, reportes_semanales_publico y
+-- asistencia_publica_lectura se podían consultar enteras con la anon key
+-- (que está en el código del front), sin necesidad de tener ningún link.
+-- Ahora:
+--  * casos-en-vivo.html lee vía personas_listado_en_vivo(token) y
+--    kobo_validaciones_en_vivo(token); el token vive en `enlaces_compartidos`
+--    (solo admin lo ve) y va en el link como ?t=...
+--  * reporte-publico.html y asistencia-publica.html leen UN registro por id
+--    (uuid) con reporte_semanal_publico(id) / asistencia_publica_por_id(id);
+--    ya no se puede listar todo.
+--  * Se les quita el SELECT a anon y authenticated sobre las 4 vistas.
+-- Para rotar el link de casos en vivo: update enlaces_compartidos set activo=false
+-- where tipo='casos_en_vivo'; insert into enlaces_compartidos (tipo, etiqueta) values (...).
+-- (Las funciones y la tabla están en la migración enlaces_compartidos_y_rpc_publicas.)
+-- Sigue abierto a anon, a propósito y sin datos de personas asistidas:
+-- duplas_publico (portal de duplas) e integrantes_publico (nombres de operadores).
+-- ============================================================================
+revoke select on public.personas_listado_publico from anon, authenticated;
+revoke select on public.kobo_validaciones_publico from anon, authenticated;
+revoke select on public.reportes_semanales_publico from anon, authenticated;
+revoke select on public.asistencia_publica_lectura from anon, authenticated;

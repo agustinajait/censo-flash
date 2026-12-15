@@ -132,7 +132,7 @@ async function cargar(){
     // (RLS/grants, ver schema-ajustes.sql). No expone nombres/DNI de
     // personas: `datos` es un resumen agregado, nunca la ficha de nadie.
     const client = await SupabaseClient.getClient();
-    const { data, error } = await client.from('reportes_semanales_publico').select('*').eq('id', id).single();
+    const { data, error } = await client.rpc('reporte_semanal_publico', { p_id: id }).single();
     if(error || !data){
       cont.innerHTML = '<div class="empty-msg">No se encontró este reporte — puede que el link esté mal copiado.</div>';
       return;
