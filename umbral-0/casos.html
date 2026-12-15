@@ -3008,13 +3008,40 @@ async function cargarKoboPendientes(){
       (intervD||[]).forEach(i => personasConIntervencion.add(i.persona_id));
       (seguD||[]).forEach(s => personasConSeguimiento.add(s.persona_id));
     }
+    // Caso de OTRA dupla al que tengo acceso compartido (ver
+    // personas_compartido/tengo_acceso_compartido en el schema): yo pude
+    // haber validado un envío de KoBo contra un caso que no es mío sin
+    // que deje de estar "sin intervención registrada". Bug real
+    // (reportado por dupla E, caso de Matías Quiroz —dueño real: dupla
+    // A—, 15/12/2026): esta alerta buscaba la persona SOLO en
+    // personasPropias (dupla_id = la mía) y, si no la encontraba,
+    // descartaba el aviso en silencio — con lo cual ni mi dupla ni la
+    // dueña del caso veían jamás que faltaba registrar esa visita.
+    // personas_listado_publico ya bypasea el RLS por-dupla a propósito
+    // (mismo patrón que personas_dni_index) así que sirve para rellenar
+    // estos pocos casos ajenos sin pedir de nuevo todo el padrón.
+    const idsAjenosValidados = [...new Set((validacionesPropias||[])
+      .map(v => v.persona_id)
+      .filter(id => id && !personaPorIdPropia.has(id)))];
+    let personasAjenasPorId = new Map();
+    if(idsAjenosValidados.length){
+      const { data: ajenas } = await client.from('personas_listado_publico')
+        .select('id,nombre,apellido,dni,dupla_codigo,historial')
+        .in('id', idsAjenosValidados);
+      (ajenas||[]).forEach(p => personasAjenasPorId.set(p.id, p));
+    }
     koboValidadoSinIntervencionActuales = (validacionesPropias||[])
       .filter(v => v.persona_id && v.created_at)
       .map(v => {
         const persona = personaPorIdPropia.get(v.persona_id);
-        if(!persona) return null;
-        if(personasConIntervencion.has(v.persona_id) || personasConSeguimiento.has(v.persona_id)) return null; // ya tiene algo registrado
-        return { persona, fecha: v.created_at };
+        if(persona){
+          if(personasConIntervencion.has(v.persona_id) || personasConSeguimiento.has(v.persona_id)) return null; // ya tiene algo registrado
+          return { persona, fecha: v.created_at };
+        }
+        const ajena = personasAjenasPorId.get(v.persona_id);
+        if(!ajena) return null; // no existe, está oculta, o ya no tengo acceso compartido
+        if((ajena.historial||[]).length) return null; // ya tiene algo registrado
+        return { persona: ajena, fecha: v.created_at, duplaAjena: ajena.dupla_codigo };
       })
       .filter(Boolean)
       .sort((a,b) => (b.fecha||'').localeCompare(a.fecha||''))
@@ -3478,7 +3505,7 @@ function mostrarKoboPendientes(){
           <div class="kobo-pend-card kobo-pend-urgente" style="cursor:pointer;" onclick="Casos.abrirFicha('${v.persona.id}')">
             <div class="kobo-pend-txt">
               <strong>${esc(nombreDisplay(v.persona))}</strong>
-              <div class="meta">Validado el ${v.fecha ? new Date(v.fecha).toLocaleDateString('es-AR') : ''} — falta registrar la intervención</div>
+              <div class="meta">Validado el ${v.fecha ? new Date(v.fecha).toLocaleDateString('es-AR') : ''} — falta registrar la intervención${v.duplaAjena ? ` · caso de la Dupla ${esc(v.duplaAjena)}` : ''}</div>
             </div>
             <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); Casos.abrirFicha('${v.persona.id}')">Ver caso →</button>
           </div>
@@ -3567,11 +3594,12 @@ function mostrarKoboPendientes(){
           </div>
         `).join('') : ''}
         ${hayOtraDupla ? koboYaCargadoOtraDuplaActuales.map(p => `
-          <div class="kobo-pend-card" style="opacity:0.7;" data-buscar="${esc(sinAcentos(`${p.persona.nombre||''} ${p.persona.apellido||''} ${p.persona.dni||''}`))}">
+          <div class="kobo-pend-card" data-buscar="${esc(sinAcentos(`${p.persona.nombre||''} ${p.persona.apellido||''} ${p.persona.dni||''}`))}">
             <div class="kobo-pend-txt">
               <strong>${esc(`${p.persona.nombre||''} ${p.persona.apellido||''}`.trim() || '(sin nombre en KoBo)')}</strong> · DNI ${esc(p.persona.dni)}
-              <div class="meta">Ya es un caso de la <strong>Dupla ${esc(p.duplaDueña)}</strong> — no hace falta cargarlo acá de nuevo · ${esc(p.tipo||'Intervención')} · ${p.fecha ? new Date(p.fecha).toLocaleDateString('es-AR') : ''} · cargado por ${esc(p.operador||'—')}</div>
+              <div class="meta">Ya es un caso de la <strong>Dupla ${esc(p.duplaDueña)}</strong> · ${esc(p.tipo||'Intervención')} · ${p.fecha ? new Date(p.fecha).toLocaleDateString('es-AR') : ''} · cargado por ${esc(p.operador||'—')}</div>
             </div>
+            <button class="btn btn-blue btn-sm" onclick="event.stopPropagation(); Casos.compartirCasoPorDniDesdeKobo(this, '${escAttr(p.persona.dni)}')">🔗 Compartir este caso conmigo</button>
           </div>
         `).join('') : ''}
         </details>
@@ -5639,6 +5667,36 @@ const Casos = {
     }catch(e){
       alert('No se pudo compartir el caso: ' + e.message);
       if(btn){ btn.disabled = false; btn.textContent = '🔗 Compartir este caso conmigo'; }
+    }
+  },
+
+  // Mismo mecanismo que compartirCasoPorDni() (mismo RPC
+  // compartir_caso_por_dni), pero para el botón de la tarjeta "ya
+  // cargado en otra dupla" de cargarKoboPendientes() — esa tarjeta puede
+  // repetirse varias veces en la misma pantalla, así que no puede
+  // depender de un solo id fijo (#btn-compartir-caso) para
+  // deshabilitarse mientras comparte; recibe el botón clickeado
+  // directamente. Caso real (dupla E, caso de Matías Quiroz — dueño
+  // real: dupla A—, 15/12/2026): esa tarjeta era puramente informativa,
+  // sin ningún botón, así que la dupla que cargó el envío nuevo no tenía
+  // forma de encontrar/acceder al caso desde acá — tenía que adivinar
+  // que existe compartirCasoPorDni() y llegar a él escribiendo el DNI a
+  // mano en el buscador.
+  async compartirCasoPorDniDesdeKobo(btnEl, dni){
+    if(btnEl){ btnEl.disabled = true; btnEl.textContent = 'Compartiendo…'; }
+    try{
+      const client = await SupabaseClient.getClient();
+      const { data, error } = await client.rpc('compartir_caso_por_dni', { p_dni: dni });
+      if(error) throw error;
+      if(!data || !data.length){
+        alert('No se encontró ningún caso con ese DNI en otra dupla (puede que ya lo hayan ocultado o movido).');
+        if(btnEl){ btnEl.disabled = false; btnEl.textContent = '🔗 Compartir este caso conmigo'; }
+        return;
+      }
+      await Casos.abrirFicha(data[0].id);
+    }catch(e){
+      alert('No se pudo compartir el caso: ' + e.message);
+      if(btnEl){ btnEl.disabled = false; btnEl.textContent = '🔗 Compartir este caso conmigo'; }
     }
   },
 
