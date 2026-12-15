@@ -3594,11 +3594,12 @@ function mostrarKoboPendientes(){
           </div>
         `).join('') : ''}
         ${hayOtraDupla ? koboYaCargadoOtraDuplaActuales.map(p => `
-          <div class="kobo-pend-card" style="opacity:0.7;" data-buscar="${esc(sinAcentos(`${p.persona.nombre||''} ${p.persona.apellido||''} ${p.persona.dni||''}`))}">
+          <div class="kobo-pend-card" data-buscar="${esc(sinAcentos(`${p.persona.nombre||''} ${p.persona.apellido||''} ${p.persona.dni||''}`))}">
             <div class="kobo-pend-txt">
               <strong>${esc(`${p.persona.nombre||''} ${p.persona.apellido||''}`.trim() || '(sin nombre en KoBo)')}</strong> · DNI ${esc(p.persona.dni)}
-              <div class="meta">Ya es un caso de la <strong>Dupla ${esc(p.duplaDueña)}</strong> — no hace falta cargarlo acá de nuevo · ${esc(p.tipo||'Intervención')} · ${p.fecha ? new Date(p.fecha).toLocaleDateString('es-AR') : ''} · cargado por ${esc(p.operador||'—')}</div>
+              <div class="meta">Ya es un caso de la <strong>Dupla ${esc(p.duplaDueña)}</strong> · ${esc(p.tipo||'Intervención')} · ${p.fecha ? new Date(p.fecha).toLocaleDateString('es-AR') : ''} · cargado por ${esc(p.operador||'—')}</div>
             </div>
+            <button class="btn btn-blue btn-sm" onclick="event.stopPropagation(); Casos.compartirCasoPorDniDesdeKobo(this, '${escAttr(p.persona.dni)}')">🔗 Compartir este caso conmigo</button>
           </div>
         `).join('') : ''}
         </details>
@@ -5666,6 +5667,36 @@ const Casos = {
     }catch(e){
       alert('No se pudo compartir el caso: ' + e.message);
       if(btn){ btn.disabled = false; btn.textContent = '🔗 Compartir este caso conmigo'; }
+    }
+  },
+
+  // Mismo mecanismo que compartirCasoPorDni() (mismo RPC
+  // compartir_caso_por_dni), pero para el botón de la tarjeta "ya
+  // cargado en otra dupla" de cargarKoboPendientes() — esa tarjeta puede
+  // repetirse varias veces en la misma pantalla, así que no puede
+  // depender de un solo id fijo (#btn-compartir-caso) para
+  // deshabilitarse mientras comparte; recibe el botón clickeado
+  // directamente. Caso real (dupla E, caso de Matías Quiroz — dueño
+  // real: dupla A—, 15/12/2026): esa tarjeta era puramente informativa,
+  // sin ningún botón, así que la dupla que cargó el envío nuevo no tenía
+  // forma de encontrar/acceder al caso desde acá — tenía que adivinar
+  // que existe compartirCasoPorDni() y llegar a él escribiendo el DNI a
+  // mano en el buscador.
+  async compartirCasoPorDniDesdeKobo(btnEl, dni){
+    if(btnEl){ btnEl.disabled = true; btnEl.textContent = 'Compartiendo…'; }
+    try{
+      const client = await SupabaseClient.getClient();
+      const { data, error } = await client.rpc('compartir_caso_por_dni', { p_dni: dni });
+      if(error) throw error;
+      if(!data || !data.length){
+        alert('No se encontró ningún caso con ese DNI en otra dupla (puede que ya lo hayan ocultado o movido).');
+        if(btnEl){ btnEl.disabled = false; btnEl.textContent = '🔗 Compartir este caso conmigo'; }
+        return;
+      }
+      await Casos.abrirFicha(data[0].id);
+    }catch(e){
+      alert('No se pudo compartir el caso: ' + e.message);
+      if(btnEl){ btnEl.disabled = false; btnEl.textContent = '🔗 Compartir este caso conmigo'; }
     }
   },
 
