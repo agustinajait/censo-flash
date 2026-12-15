@@ -353,7 +353,7 @@ async function cargarKoboParaChecklist(client){
     const form = project && project.kobo && (project.kobo.forms||[])[0];
     if(!form) return koboPorPersonaId;
     const [{ data: validaciones, error }, koboRowsRaw] = await Promise.all([
-      client.from('kobo_validaciones_publico').select('persona_id, kobo_submission_id'),
+      client.rpc('kobo_validaciones_en_vivo', { p_token: window.__TOKEN_ENLACE }),
       fetchKoboProxyAll(project, form.id),
     ]);
     if(error) throw error;
@@ -661,9 +661,17 @@ async function cargar(){
     // key, que solo puede ver `personas_listado_publico` (grants, ver
     // schema-ajustes.sql). A diferencia del reporte semanal, esto SÍ
     // es en vivo: cada "Actualizar" vuelve a pedir el estado actual.
+    // (dic/2026) Ya NO es una vista abierta a anon: se lee con una función
+    // que exige el token del link (?t=...), ver enlaces_compartidos.
+    const tokenEnlace = new URLSearchParams(location.search).get('t');
+    if(!tokenEnlace){
+      cont.innerHTML = '<div class="empty-msg">Falta el link completo — pedí que te lo reenvíen.</div>';
+      return;
+    }
+    window.__TOKEN_ENLACE = tokenEnlace;
     const client = await SupabaseClient.getClient();
     const [{ data, error }, koboPorPersonaId] = await Promise.all([
-      client.from('personas_listado_publico').select('*').order('created_at', { ascending:false }),
+      client.rpc('personas_listado_en_vivo', { p_token: tokenEnlace }).order('created_at', { ascending:false }),
       cargarKoboParaChecklist(client),
     ]);
     if(error) throw error;

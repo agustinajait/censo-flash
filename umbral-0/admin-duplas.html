@@ -230,7 +230,7 @@
       <!-- Link sin login para mandar a gobierno/coordinación — a
            diferencia del reporte semanal, esto es en vivo (ver
            umbral-0/casos-en-vivo.html). -->
-      <a href="./casos-en-vivo.html" class="btn btn-ghost" target="_blank" rel="noopener">📥 Casos en vivo</a>
+      <a href="#" class="btn btn-ghost" onclick="abrirCasosEnVivo('');return false;">📥 Casos en vivo</a>
       <button class="btn btn-ghost" onclick="doLogout()">Cerrar sesión</button>
     </div>
   </div>
@@ -746,6 +746,28 @@ async function doLogin(){
     errBox.style.display = 'block';
   }finally{
     btn.disabled = false; btn.textContent = 'Ingresar';
+  }
+}
+
+// (dic/2026) casos-en-vivo.html ya no es una vista abierta: exige el token
+// del link (?t=...). Acá, con la sesión de admin/coordinación, se busca el
+// token activo en `enlaces_compartidos` (solo admin puede leerlo) y se abre
+// la página con él. La ventana se abre antes del await para que el bloqueador
+// de pop-ups no la frene.
+async function abrirCasosEnVivo(dupla){
+  const w = window.open('', '_blank');
+  try{
+    const client = await SupabaseClient.getClient();
+    const { data, error } = await client.from('enlaces_compartidos')
+      .select('token').eq('tipo','casos_en_vivo').eq('activo',true)
+      .order('created_at',{ascending:false}).limit(1);
+    if(error || !data || !data.length) throw new Error('No hay un enlace activo (o tu rol no puede verlo).');
+    const url = './casos-en-vivo.html?t=' + encodeURIComponent(data[0].token) +
+      (dupla ? '&dupla=' + encodeURIComponent(dupla) : '');
+    if(w) w.location.href = url; else location.href = url;
+  }catch(e){
+    if(w) w.close();
+    alert('No se pudo abrir Casos en vivo: ' + e.message);
   }
 }
 
@@ -2230,7 +2252,7 @@ function renderDuplaCard(d, jornada, totalCasos, entrevistasCompletasSemana){
       <span class="chev">▾</span>
     </div>
     <div style="margin-top:8px;">
-      <a href="./casos-en-vivo.html?dupla=${encodeURIComponent(d.codigo||'')}" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="text-decoration:none;display:inline-block;">👁️ Ver casos de esta dupla</a>
+      <a href="#" onclick="abrirCasosEnVivo('${esc(d.codigo||'')}');return false;" class="btn btn-outline btn-sm" style="text-decoration:none;display:inline-block;">👁️ Ver casos de esta dupla</a>
     </div>
     <div data-role="body" style="display:none;margin-top:12px;">
     <div class="card-row">
